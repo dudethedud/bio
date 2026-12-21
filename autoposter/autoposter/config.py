@@ -9,6 +9,36 @@ from typing import Any
 import yaml
 
 DEFAULTS: dict[str, Any] = {
+    # Content sources, asked in this order every harvest: discord, inbox, reddit
+    "sources": ["inbox"],
+    # Your community: {server} in captions becomes `link` on most platforms and `in_bio_text` on the
+    # platforms in `link_in_bio` (they don't make links in captions clickable and may limit reach).
+    "server": {
+        "name": "soft hearts",
+        "link": "discord.gg/femboii",
+        "in_bio_text": "server link in bio",
+        "link_in_bio": ["instagram", "tiktok"],
+    },
+    "discord": {
+        "guild_id": "",
+        "channel_id": "",            # the #submit channel
+        "staff_role_ids": [],         # reactions from these roles count
+        "staff_user_ids": [],         # ...and from these users
+        "approve_emoji": "✅",
+        "reject_emoji": "❌",
+        "ack_emoji": "📥",            # the bot reacts with this when it queued a submission ("" = off)
+        "notify_channel_id": "",      # staff channel for TikTok draft captions ("" = off)
+        "scan_messages": 200,
+        "max_age_days": 14,
+        "max_file_mb": 100,
+        "credit_artist": "🎨 art by {artist}",
+        "credit_submitter": "💌 sent in by {name}",
+    },
+    "inbox": {
+        "path": "data/inbox",
+        "default_credit": "",
+        "credit_template": "🎨 art by {artist}",
+    },
     "reddit": {
         "subreddits": ["memes"],
         "sort": "hot",
@@ -23,6 +53,7 @@ DEFAULTS: dict[str, Any] = {
         "max_video_seconds": 90,
         "blocked_keywords": [],
         "blocked_users": ["AutoModerator"],
+        "blocked_flairs": [],
     },
     "media": {
         "workdir": "data/media",
@@ -33,7 +64,7 @@ DEFAULTS: dict[str, Any] = {
         "keep_files_days": 3,
     },
     "captions": {
-        "template": "{title}\n\nvia u/{author} on r/{subreddit}",
+        "template": "{title}\n\n{credit}",
         "hashtags": [],
         "platforms": {},
     },
@@ -50,8 +81,14 @@ DEFAULTS: dict[str, Any] = {
         "effort": "low",
         "vision": True,
         "screening": True,
+        # Don't post anything Claude hasn't screened (API down, no key): wait and retry next run.
+        "require_screening": True,
+        # Skip photos and videos whose subject is a real person (selfies, fursuit photos, cosplay...)
+        "block_real_people": True,
+        "extra_rules": "",
         "voice": "witty, friendly, internet-native",
     },
+    "instagram": {"refresh_token_days": 7},   # renew Instagram Login tokens this often (they last 60)
     "dashboard": {"host": "127.0.0.1", "port": 8000},
     "database": "data/autoposter.db",
 }
@@ -89,7 +126,12 @@ def load_config(path: str | os.PathLike | None = None) -> dict:
 def platform_caption_cfg(cfg: dict, platform: str) -> dict:
     """Global caption settings overridden by the platform-specific ones."""
     base = {k: v for k, v in cfg["captions"].items() if k != "platforms"}
-    return {**base, **(cfg["captions"].get("platforms", {}).get(platform) or {})}
+    out = {**base, **(cfg["captions"].get("platforms", {}).get(platform) or {})}
+    server = cfg.get("server") or {}
+    in_bio = platform in (server.get("link_in_bio") or [])
+    out.setdefault("server_text", server.get("in_bio_text", "") if in_bio else server.get("link", ""))
+    out.setdefault("server_name", server.get("name", ""))
+    return out
 
 
 def env(name: str, default: str | None = None) -> str | None:

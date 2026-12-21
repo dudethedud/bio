@@ -12,15 +12,16 @@ from .scheduler import Engine, platform_due
 
 def _engine(args, need_source: bool = True) -> Engine:
     cfg = load_config(args.config)
+    store = Store(cfg["database"])
     source = None
     if need_source:
-        from .reddit_source import RedditSource
-        source = RedditSource(cfg["reddit"])
-    return Engine(cfg, Store(cfg["database"]), source=source, dry_run=args.dry_run)
+        from .sources import build_sources
+        source = build_sources(cfg, store)
+    return Engine(cfg, store, source=source, dry_run=args.dry_run)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="autoposter", description="Reddit memes/videos -> X, Shorts, Reels, Facebook, TikTok")
+    ap = argparse.ArgumentParser(prog="autoposter", description="Discord submissions, an inbox folder or Reddit -> X, Shorts, Reels, Facebook, TikTok")
     ap.add_argument("-c", "--config", help="config file (default: config.yaml)")
     ap.add_argument("--dry-run", action="store_true", help="download/convert but don't upload anything")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -31,20 +32,28 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--host")
     d.add_argument("--port", type=int)
     sub.add_parser("tick", help="one harvest + posting cycle (use from cron)")
-    sub.add_parser("harvest", help="only fetch new Reddit posts into the queue")
+    sub.add_parser("harvest", help="only fetch new posts (Discord, inbox, Reddit) into the queue")
     p = sub.add_parser("post", help="post right now to one platform, ignoring the schedule")
     p.add_argument("platform", choices=PLATFORMS)
-    p.add_argument("--post-id", help="specific Reddit post id (must be harvested already)")
+    p.add_argument("--post-id", help="specific post id from `status` or the dashboard (must be queued already)")
     sub.add_parser("status", help="show queue and recent posts")
     a = sub.add_parser("auth", help="one-time OAuth setup")
-    a.add_argument("service", choices=["youtube"])
-    a.add_argument("--port", type=int, default=8080)
+    a.add_argument("service", choices=["youtube", "tiktok"])
+    a.add_argument("--port", type=int, default=8080, help="youtube: local port for the login redirect")
+    a.add_argument("--mode", choices=["drafts", "direct"], help="tiktok: drafts (video.upload) or direct")
+    a.add_argument("--code", help="tiktok: the code from the callback page (otherwise you're asked)")
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     if args.cmd == "auth":
+        if args.service == "tiktok":
+            from .config import platform_caption_cfg
+            from .publishers.tiktok import authorize as tiktok_authorize
+            mode = args.mode or platform_caption_cfg(load_config(args.config), "tiktok").get("mode", "drafts")
+            print("Saved TikTok login to", tiktok_authorize(mode, code=args.code))
+            return 0
         from .publishers.youtube import authorize
         print("Saved token to", authorize(args.port))
         return 0

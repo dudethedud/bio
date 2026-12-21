@@ -17,7 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .config import env
+from . import captions
+from .config import env, platform_caption_cfg
 from .db import Store
 from .publishers import PLATFORMS
 from .scheduler import Engine, platform_due
@@ -70,12 +71,20 @@ def build_state(cfg: dict, store: Store, jobs: Jobs) -> dict:
         pubs = {p["platform"]: {"status": p["status"], "url": p["remote_url"], "error": p["error"],
                                 "attempts": p["attempts"]} for p in store.publications_for(row["id"])}
         ai = json.loads(row["ai_json"]) if row["ai_json"] else None
+        post = store.get_post(row["id"])
+        tiktok_caption = None
+        if pubs.get("tiktok", {}).get("status") == "ok" and post is not None:
+            # TikTok drafts don't carry a caption: show the one to paste when publishing
+            tiktok_caption = captions.for_platform("tiktok", post, platform_caption_cfg(cfg, "tiktok"), ai)["caption"]
         queue.append({
             "id": row["id"], "title": row["title"], "subreddit": row["subreddit"], "author": row["author"],
             "score": row["score"], "media_type": row["media_type"], "skipped": bool(row["skipped"]),
-            "permalink": "https://www.reddit.com" + row["permalink"],
-            "thumb": f"/media/{row['id']}" if row["local_path"] else (row["url"] if row["media_type"] == "image" else None),
-            "local_video": bool(row["local_path"]) and row["media_type"] != "image",
+            "source": post.source if post else "reddit", "credit": post.credit_line if post else "",
+            "permalink": post.full_permalink if post else "", "tiktok_caption": tiktok_caption,
+            "thumb": f"/media/{row['id']}" if row["local_path"] else (
+                row["url"] if row["media_type"] == "image" and (row["source"] or "reddit") == "reddit" else None),
+            "local_video": bool(row["local_path"]) and row["media_type"] != "image"
+                           and not str(row["local_path"]).lower().endswith(".gif"),
             "created_utc": row["created_utc"], "publications": pubs,
             "ai": ({"twitter": ai.get("twitter"), "skip": ai.get("skip"), "skip_reason": ai.get("skip_reason")}
                    if ai else None),
@@ -92,11 +101,12 @@ def make_handler(cfg: dict, jobs: Jobs, password: str | None):
     workdir = Path(cfg["media"]["workdir"]).resolve()
 
     def engine(with_source: bool = False) -> Engine:
+        store = Store(cfg["database"])
         source = None
         if with_source:
-            from .reddit_source import RedditSource
-            source = RedditSource(cfg["reddit"])
-        return Engine(cfg, Store(cfg["database"]), source=source)
+            from .sources import build_sources
+            source = build_sources(cfg, store)
+        return Engine(cfg, store, source=source)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "autoposter"
@@ -207,7 +217,7 @@ def make_handler(cfg: dict, jobs: Jobs, password: str | None):
                     return "posted"
                 return self._json(202, jobs.start(f"Post {post.id} to {platform}", do_post))
             if path == "/api/harvest":
-                return self._json(202, jobs.start("Harvest Reddit", lambda: f"{engine(True).harvest()} new posts"))
+                return self._json(202, jobs.start("Check for new posts", lambda: f"{engine(True).harvest()} new posts"))
             if path == "/api/tick":
                 return self._json(202, jobs.start("Run schedule now", lambda: json.dumps(engine(True).tick())))
             return self._json(404, {"error": "not found"})

@@ -21,7 +21,7 @@ def build(platform: str, cfg: dict) -> Publisher:
         return YouTubePublisher(ccfg)
     if platform == "instagram":
         from .instagram import InstagramPublisher
-        return InstagramPublisher()
+        return InstagramPublisher(cfg.get("instagram") or {})
     if platform == "facebook":
         from .facebook import FacebookPublisher
         return FacebookPublisher()

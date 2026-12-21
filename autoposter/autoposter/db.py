@@ -45,16 +45,22 @@ class Store:
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(posts)")}
         if "ai_json" not in cols:  # added in 0.2
             self.conn.execute("ALTER TABLE posts ADD COLUMN ai_json TEXT")
-            self.conn.commit()
+        for col, decl in (("source", "TEXT DEFAULT 'reddit'"), ("credit", "TEXT DEFAULT ''"),
+                          ("source_url", "TEXT DEFAULT ''")):  # added in 0.3 (Discord + inbox sources)
+            if col not in cols:
+                self.conn.execute(f"ALTER TABLE posts ADD COLUMN {col} {decl}")
+        self.conn.commit()
 
     # ---- posts ----
     def add_post(self, post: Post) -> bool:
         """Insert a harvested post; returns False if it was already known. Updates score if known."""
         cur = self.conn.execute(
             "INSERT OR IGNORE INTO posts (id, subreddit, title, author, permalink, url, media_type,"
-            " score, created_utc, nsfw, duration, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            " score, created_utc, nsfw, duration, fetched_at, local_path, source, credit, source_url)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (post.id, post.subreddit, post.title, post.author, post.permalink, post.url,
-             post.media_type, post.score, post.created_utc, int(post.nsfw), post.duration, time.time()),
+             post.media_type, post.score, post.created_utc, int(post.nsfw), post.duration, time.time(),
+             post.local_path, post.source, post.credit, post.source_url),
         )
         if cur.rowcount == 0:
             self.conn.execute("UPDATE posts SET score=? WHERE id=?", (post.score, post.id))
@@ -109,13 +115,16 @@ class Store:
         return self.get_setting(f"paused:{platform}") == "1" or self.get_setting("paused:all") == "1"
 
     def next_candidates(self, platform: str, max_attempts: int, max_age_hours: float, limit: int = 10) -> list[Post]:
-        """Best (highest-score) recent posts not yet published to `platform`."""
+        """Best (highest-score) posts not yet published to `platform`.
+
+        The age limit only applies to Reddit posts: approved submissions wait in the queue until posted.
+        """
         cutoff = time.time() - max_age_hours * 3600
         rows = self.conn.execute(
             """
             SELECT p.* FROM posts p
             LEFT JOIN publications pub ON pub.post_id = p.id AND pub.platform = ?
-            WHERE p.skipped = 0 AND p.created_utc >= ?
+            WHERE p.skipped = 0 AND (COALESCE(p.source, 'reddit') != 'reddit' OR p.created_utc >= ?)
               AND (pub.id IS NULL OR (pub.status = 'failed' AND pub.attempts < ?))
             ORDER BY p.score DESC
             LIMIT ?
@@ -162,6 +171,22 @@ class Store:
     def queue_size(self) -> int:
         return int(self.conn.execute("SELECT COUNT(*) FROM posts WHERE skipped=0").fetchone()[0])
 
+    def finished_submission_files(self, platforms: list[str], max_attempts: int) -> list[sqlite3.Row]:
+        """Submission posts (Discord / inbox) that are skipped, or done on every platform in `platforms`."""
+        rows = self.conn.execute(
+            "SELECT id, local_path, skipped FROM posts WHERE COALESCE(source, 'reddit') != 'reddit'"
+            " AND local_path IS NOT NULL").fetchall()
+        out = []
+        for row in rows:
+            if not row["skipped"]:
+                pubs = {p["platform"]: p for p in self.publications_for(row["id"])}
+                if not platforms or not all(
+                        p in pubs and (pubs[p]["status"] == "ok" or pubs[p]["attempts"] >= max_attempts)
+                        for p in platforms):
+                    continue
+            out.append(row)
+        return out
+
     def posts_with_files(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT id, local_path, fetched_at FROM posts WHERE local_path IS NOT NULL").fetchall()
 
@@ -171,5 +196,6 @@ def _row_to_post(row: sqlite3.Row) -> Post:
         id=row["id"], subreddit=row["subreddit"], title=row["title"], author=row["author"],
         permalink=row["permalink"], url=row["url"], media_type=row["media_type"], score=row["score"],
         created_utc=row["created_utc"], nsfw=bool(row["nsfw"]), duration=row["duration"],
-        local_path=row["local_path"],
+        local_path=row["local_path"], source=row["source"] or "reddit", credit=row["credit"] or "",
+        source_url=row["source_url"] or "",
     )

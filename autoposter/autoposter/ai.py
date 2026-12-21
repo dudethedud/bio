@@ -37,10 +37,12 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM = """You write captions for a meme and short-video account that reposts popular Reddit posts \
-(with credit, which is added separately - never mention Reddit, usernames or credit yourself).
+SYSTEM = """You write captions for a meme, art and short-video account that reposts memes, art and clips \
+from Reddit and from community submissions (with credit, which is added separately - never mention \
+Reddit, Discord, usernames or credit yourself).
 
-For each post you get the original Reddit title, the subreddit, and the media. Write captions that \
+For each post you get where it came from, the original title or the submitter's text (may be empty), \
+and the media. Write captions that \
 fit the media and each platform's style:
 - twitter: one punchy line, under 200 characters, at most one emoji.
 - youtube_title: under 70 characters, curiosity-driven but not clickbait lies. No hashtags.
@@ -55,6 +57,29 @@ gore or real injuries, hate or harassment, content mocking a private identifiabl
 personal information (names, addresses, phone numbers, faces of minors as the subject), \
 political or tragedy content, or a screenshot/watermark from another creator's paid content. \
 Otherwise skip=false and skip_reason is an empty string."""
+
+REAL_PEOPLE_RULE = """Also set skip=true for photos or videos whose subject is a real person: selfies, \
+outfit or mirror pics, fursuit photos or videos, cosplay, IRL clips of identifiable people, or \
+screenshots of someone's face. Drawn art, animation, text memes, game footage and animal clips are fine. \
+Also skip anything sexual or suggestive (including lewd art, fetish content or underwear focus): the \
+account must stay safe for work."""
+
+
+def system_prompt(acfg: dict) -> str:
+    parts = [SYSTEM]
+    if acfg.get("block_real_people", True):
+        parts.append(REAL_PEOPLE_RULE)
+    if acfg.get("extra_rules"):
+        parts.append("Account rules:\n" + str(acfg["extra_rules"]).strip())
+    return "\n\n".join(parts)
+
+
+def describe_source(post: Post) -> str:
+    if post.source == "discord":
+        return "Source: submitted by a member of our Discord community, approved by staff"
+    if post.source == "inbox":
+        return "Source: added by the account owner"
+    return f"Source: r/{post.subreddit} on Reddit"
 
 
 def video_frame(path: str, at: float = 1.0) -> bytes | None:
@@ -108,14 +133,14 @@ class Captioner:
                 content.append(block)
         content.append({"type": "text", "text": (
             f"Voice: {self.cfg.get('voice', 'witty, friendly, internet-native')}\n"
-            f"Subreddit: r/{post.subreddit}\nMedia type: {post.media_type}\n"
-            f"Original title: {post.title}"
+            f"{describe_source(post)}\nMedia type: {post.media_type}\n"
+            f"Original title: {post.title or '(none)'}"
         )})
         try:
             response = self.client.beta.messages.create(
                 model=self.cfg.get("model", "claude-opus-5-5"),
                 max_tokens=16000,
-                system=SYSTEM,
+                system=system_prompt(self.cfg),
                 messages=[{"role": "user", "content": content}],
                 output_config={"effort": self.cfg.get("effort", "low"),
                                "format": {"type": "json_schema", "schema": SCHEMA}},

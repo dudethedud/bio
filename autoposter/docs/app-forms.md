@@ -118,7 +118,7 @@ Answers:
 | Privacy Policy URL | `https://femboii.com/privacy/` |
 | Platform | **Web**, website URL `https://femboii.com/` |
 | Products | **Login Kit** + **Content Posting API** |
-| Scopes | `user.info.basic`, `video.publish` (and `video.upload`, see below) |
+| Scopes | `user.info.basic`, `video.upload` (the bot uploads to your drafts) |
 | Redirect URI (Login Kit) | `https://femboii.com/tiktok/callback/` |
 
 TikTok asks you to **verify the domain** (a file or DNS record). Do that for `femboii.com`.
@@ -131,9 +131,10 @@ publishes on a timer with nobody watching is unlikely to pass the audit, so Dire
 The approach that does work: use **Upload to drafts** (the `video.upload` scope). The bot uploads each
 video to your TikTok drafts or inbox, then you open TikTok on your phone and tap publish, which also
 lets you pick the sound and add trending audio. No audit is needed for this, and posts go out
-publicly. It's a small change in the bot. Ask if you want it.
+publicly. **The bot now does this by default** (`captions.platforms.tiktok.mode: drafts`). After the app
+is set up, run `python -m autoposter auth tiktok` once to connect your account.
 
-If you still apply for the Direct Post audit, describe it honestly:
+If you later want Direct Post (`mode: direct`, scope `video.publish`) and apply for the audit, describe it honestly:
 > soft hearts poster publishes short, SFW, credited clips to our community's own TikTok account. Our staff curate each video and caption in our tool before it is scheduled. The app only posts to our own account, which our team owns and operates.
 
 TikTok will also want a **demo video** of the posting flow, recorded in the sandbox.

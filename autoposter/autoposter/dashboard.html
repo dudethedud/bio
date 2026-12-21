@@ -73,7 +73,7 @@
   <h1>autoposter</h1>
   <span id="aiBadge" class="chip" hidden>AI captions</span>
   <span class="spacer"></span>
-  <button id="harvest">Harvest Reddit</button>
+  <button id="harvest">Check for new posts</button>
   <button id="tick">Run schedule now</button>
   <button id="pauseAll"></button>
 </header>
@@ -162,7 +162,7 @@ function renderQueue() {
   const box = $("queue"); box.replaceChildren();
   const showSkipped = $("showSkipped").checked;
   const items = state.queue.filter((q) => showSkipped || !q.skipped);
-  if (!items.length) { box.append(el("div", { class: "empty", text: "Queue is empty — click “Harvest Reddit”." })); return; }
+  if (!items.length) { box.append(el("div", { class: "empty", text: "Queue is empty — approve posts in #submit with ✅, drop files in data/inbox, then click “Check for new posts”." })); return; }
   const enabled = state.platforms.filter((p) => p.enabled).map((p) => p.name);
   for (const q of items) {
     let thumb;
@@ -198,15 +198,24 @@ function renderQueue() {
       q.ai.skip ? el("span", { class: "err", text: "AI skipped: " + (q.ai.skip_reason || "") })
                 : el("span", {}, el("span", { class: "muted", text: "AI: " }), q.ai.twitter || "")) : null;
 
-    const permalink = safeUrl(q.permalink);
+    const permalink = q.permalink && safeUrl(q.permalink);
+    const tiktokCaption = q.tiktok_caption ? el("div", { class: "ai" },
+      el("span", { class: "muted", text: "TikTok draft caption: " }), q.tiktok_caption + " ",
+      el("button", { text: "Copy", onclick: async (e) => {
+        try { await navigator.clipboard.writeText(q.tiktok_caption); toast("Caption copied"); }
+        catch (err) { toast("Couldn't copy; select the text instead"); }
+      } })) : null;
     box.append(el("div", { class: "item" + (q.skipped ? " skipped" : "") },
       thumb,
       el("div", {},
         el("div", { class: "title", text: q.title }),
         el("div", { class: "meta" },
-          "r/" + q.subreddit + " · u/" + q.author + " · ▲ " + q.score.toLocaleString() + " · " + q.media_type + " · " + ago(q.created_utc) + " · ",
-          permalink ? el("a", { href: permalink, target: "_blank", rel: "noopener", text: "reddit" }) : null),
-        ai, chips),
+          (q.source === "reddit"
+            ? "r/" + q.subreddit + " · u/" + q.author + " · ▲ " + q.score.toLocaleString()
+            : (q.source === "discord" ? "Discord #submit" : "Inbox") + " · " + q.credit)
+            + " · " + q.media_type + " · " + ago(q.created_utc) + " · ",
+          permalink ? el("a", { href: permalink, target: "_blank", rel: "noopener", text: q.source === "reddit" ? "reddit" : "source" }) : null),
+        ai, tiktokCaption, chips),
       actions));
   }
 }
@@ -240,7 +249,7 @@ async function refresh() {
   } catch (e) { toast("Can't reach autoposter"); }
 }
 
-$("harvest").onclick = async () => { await api("/api/harvest"); toast("Harvesting…"); refresh(); };
+$("harvest").onclick = async () => { await api("/api/harvest"); toast("Checking sources…"); refresh(); };
 $("tick").onclick = async () => { await api("/api/tick"); toast("Running schedule…"); refresh(); };
 $("pauseAll").onclick = async () => { await api("/api/pause", { platform: "all", paused: !state.paused_all }); refresh(); };
 $("showSkipped").onchange = renderQueue;

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -61,6 +62,10 @@ def passes_filters(sub, media_type: str | None, duration: float | None, rcfg: di
         return False
     title = (sub.title or "").lower()
     if any(k.lower() in title for k in rcfg["blocked_keywords"]):
+        return False
+    # Post flairs such as "Selfie", "IRL", "Fursuit" mark photos of real people
+    flair = (getattr(sub, "link_flair_text", None) or "").lower()
+    if flair and any(re.search(rf"\b{re.escape(f.lower())}\b", flair) for f in rcfg.get("blocked_flairs") or []):
         return False
     return True
 

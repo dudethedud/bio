@@ -14,9 +14,16 @@ from .config import platform_caption_cfg
 from .db import Store
 from .models import Post
 from .publishers import DryRunPublisher, PLATFORMS, Publisher, build
-from .reddit_source import download
+from .reddit_source import download as reddit_download
 
 log = logging.getLogger(__name__)
+
+
+def download(post: Post, workdir: str) -> str:
+    """Reddit posts are downloaded on demand; submissions are saved when they are queued."""
+    if post.source != "reddit":
+        raise FileNotFoundError(f"submission file is gone: {post.local_path or post.id}")
+    return reddit_download(post, workdir)
 
 # Serializes uploads when the scheduler and the dashboard run in the same process.
 POST_LOCK = threading.Lock()
@@ -97,7 +104,14 @@ class Engine:
     def harvest(self) -> int:
         if self.source is None:
             return 0
-        new = sum(self.store.add_post(p) for p in self.source.fetch())
+        new = 0
+        for post in self.source.fetch():
+            if post.extra.get("reject"):
+                if self.store.get_post(post.id):
+                    log.info("Staff rejected %s; removed from the queue", post.id)
+                    self.store.mark_skipped(post.id)
+                continue
+            new += self.store.add_post(post)
         log.info("%d new posts queued (queue size %d)", new, self.store.queue_size())
         return new
 
@@ -121,10 +135,16 @@ class Engine:
             self.store.mark_skipped(post.id)
             return "skip"
         ai = self.ai_for(post, src)
-        if ai and ai.get("skip") and (self.cfg.get("ai") or {}).get("screening", True):
+        acfg = self.cfg.get("ai") or {}
+        if ai and ai.get("skip") and acfg.get("screening", True):
             log.info("AI screening skipped %s: %s", post.id, ai.get("skip_reason"))
             self.store.mark_skipped(post.id)
             return "skip"
+        if ai is None and acfg.get("enabled") and acfg.get("screening", True) and acfg.get("require_screening", True):
+            # Never post unscreened content: when Claude can't be reached, wait for the next run.
+            log.warning("%s: not posting %s because AI screening is unavailable "
+                        "(check ai.enabled and ANTHROPIC_API_KEY)", platform, post.id)
+            return "fail"
         try:
             kind = "image" if post.media_type == "image" else "video"
             path, kind = media.prepare(platform, src, kind, post.id, self.cfg["media"])
@@ -135,9 +155,20 @@ class Engine:
             log.error("%s: failed to publish %s: %s", platform, post.id, exc)
             self.store.record(post.id, platform, ok=False, error=str(exc))
             return "fail"
+        if self.dry_run:  # a rehearsal: leave the queue exactly as it was
+            log.info("%s: [dry-run] would publish %s", platform, post.id)
+            return "ok"
         self.store.record(post.id, platform, ok=True, remote_id=result.remote_id, remote_url=result.url)
         log.info("%s: published %s -> %s", platform, post.id, result.url or result.remote_id)
+        if getattr(pub, "drafts", False) and not self.dry_run:
+            self.notify_draft(platform, text.get("caption", ""))
         return "ok"
+
+    def notify_draft(self, platform: str, caption: str) -> None:
+        """Drafts need a human to publish them: send the caption to paste to the staff channel."""
+        from .discord_source import notify
+        notify(self.cfg, f"📲 New {platform} draft is ready. Open {platform} → inbox/drafts, paste this "
+                         f"caption and publish:\n```\n{caption[:1800]}\n```")
 
     def post_next(self, platform: str) -> bool:
         scfg = self.cfg["schedule"]
@@ -169,6 +200,7 @@ class Engine:
                 continue
             report[platform] = "posted" if self.post_next(platform) else "nothing posted"
         self.cleanup()
+        self.maintenance()
         log.info("Tick report: %s", report)
         return report
 
@@ -182,8 +214,31 @@ class Engine:
                 log.exception("Tick crashed")
             time.sleep(max(60, interval - (time.time() - started)))
 
+    def maintenance(self) -> None:
+        """Keep credentials alive (Instagram tokens expire after 60 days unless renewed)."""
+        if self.dry_run:
+            return
+        for platform in PLATFORMS:
+            pcfg = self.cfg["schedule"]["platforms"].get(platform, {})
+            pub = self.publisher(platform) if pcfg.get("enabled") else None
+            if pub is not None and hasattr(pub, "maintain"):
+                try:
+                    pub.maintain()
+                except Exception as exc:
+                    log.error("%s: token renewal failed: %s", platform, exc)
+
     def cleanup(self) -> None:
         cutoff = time.time() - self.cfg["media"]["keep_files_days"] * 86400
+        if self.dry_run:
+            return
+        # Submission files: delete once done on every enabled platform, or skipped for a few days
+        enabled = [p for p, c in self.cfg["schedule"]["platforms"].items() if c.get("enabled")]
+        for row in self.store.finished_submission_files(enabled, self.cfg["schedule"]["max_attempts"]):
+            path = Path(row["local_path"])
+            if row["skipped"] and path.exists() and path.stat().st_mtime >= cutoff:
+                continue  # keep skipped ones a while so they can be checked / unskipped
+            path.unlink(missing_ok=True)
+            self.store.set_local_path(row["id"], None)
         workdir = Path(self.cfg["media"]["workdir"])
         for path in list(workdir.glob("*")) + list((workdir / "out").glob("*")):
             if path.is_file() and path.stat().st_mtime < cutoff:

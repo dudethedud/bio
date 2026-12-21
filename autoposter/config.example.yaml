@@ -1,19 +1,63 @@
 # Copy to config.yaml and edit.
 
+# Where posts come from, checked in this order every run:
+#   discord = staff-approved posts from the #submit channel   inbox = files you drop in data/inbox
+#   reddit  = subreddits (needs Reddit API approval; add it here once you have keys)
+sources: [discord, inbox]
+
+# Your server. {server} in captions becomes `link`, except on the `link_in_bio` platforms, where
+# links in captions don't work: there it says `in_bio_text` (put discord.gg/femboii in those bios).
+server:
+  name: soft hearts
+  link: discord.gg/femboii
+  in_bio_text: server link in bio
+  link_in_bio: [instagram, tiktok]
+
+# #submit channel. Turn on Discord Developer Mode (Settings → Advanced), then right-click → Copy ID.
+discord:
+  guild_id: ""                 # right-click the server icon
+  channel_id: ""               # right-click #submit
+  staff_role_ids: []           # right-click each staff role (Server Settings → Roles); ✅ from these counts
+  staff_user_ids: []           # optional: people whose ✅ counts whatever their roles
+  approve_emoji: "✅"
+  reject_emoji: "❌"           # a staff ❌ keeps a post out, or takes it back out of the queue
+  ack_emoji: "📥"              # the bot reacts with this once a submission is queued ("" = off)
+  notify_channel_id: ""        # a staff-only channel: the bot sends each TikTok draft's caption here
+  scan_messages: 200           # newest messages checked each run
+  max_age_days: 14             # older approvals are ignored
+  max_file_mb: 100
+  # Members can name the artist in their message: "artist: name", "art by name" or "🎨 name",
+  # plus a link to the artist's page. Without one, the submitter is credited.
+  credit_artist: "🎨 art by {artist}"
+  credit_submitter: "💌 sent in by {name}"
+
+# Drop pictures / gifs / clips into this folder. meme.mp4 + meme.txt (same name) adds a caption and
+# credit ("artist: name" line). Files without a credit line wait there until you add one.
+inbox:
+  path: data/inbox
+  default_credit: ""           # leave empty: every post must credit its creator
+  credit_template: "🎨 art by {artist}"
+
+# Only used when `reddit` is in `sources` above. SFW furry / femboy / LGBTQ+ meme and art subs;
+# check each subreddit's rules before turning it on.
 reddit:
-  subreddits: [memes, dankmemes, wholesomememes, funny]
+  subreddits: [furry_irl, furrymemes, furry, femboymemes, egg_irl, lgbtmemes]
   sort: hot              # hot | top | rising | new
   time_filter: day       # only used when sort = top
   limit: 50              # posts scanned per subreddit per harvest
-  min_score: 1000
+  min_score: 200
   min_upvote_ratio: 0.85
   max_age_hours: 48
   allow_nsfw: false
   skip_spoilers: true
   media_types: [image, gif, video]
   max_video_seconds: 90
-  blocked_keywords: [nsfw, "r/", politics]
+  # No selfies / photos of real people, nothing suggestive
+  blocked_keywords: [nsfw, "r/", politics, selfie, "my outfit", "fit check", "how do i look",
+                     "rate me", "first time posting", "[f]", "[m]", "irl pic", "suggestive", "lewd"]
   blocked_users: [AutoModerator]
+  # whole words in the post flair
+  blocked_flairs: [selfie, photo, irl, fursuit, cosplay, outfit, "real life", nsfw, suggestive, lewd, me]
 
 media:
   workdir: data/media
@@ -24,49 +68,67 @@ media:
   keep_files_days: 3
 
 captions:
-  # Fields: {title} {author} {subreddit} {permalink} {score}
-  template: "{title}\n\n🎥 u/{author} on r/{subreddit}"
-  hashtags: ["#memes", "#funny"]
+  # Fields: {title} {credit} {server} {server_name} {source}
+  #   (Reddit posts also: {author} {subreddit} {permalink} {score})
+  # {credit} is always kept, even when a caption is shortened.
+  template: "{title}\n\n{credit}\n\n💗 {server_name}: {server}"
+  hashtags: ["#furry", "#femboy"]
   platforms:
     twitter:
-      template: "{title}\n\n(via u/{author} · r/{subreddit})"
-      hashtags: []
+      template: "{title}\n\n{credit}\n💗 join {server_name}: {server}"
+      hashtags: ["#furry"]
     youtube:
       title_template: "{title} #shorts"
+      description_template: "{title}\n\n{credit}\n\n💗 join our discord, {server_name}: {server}"
+      fallback_title: "fresh from the soft hearts discord"
       privacy: public        # public | unlisted | private
       category_id: "23"      # 23 = Comedy
-      tags: [memes, funny, shorts]
+      tags: [furry, femboy, memes, lgbtq, shorts]
     instagram:
-      hashtags: ["#memes", "#funny", "#reels"]
+      template: "{title}\n\n{credit}\n\n💗 {server_name}, {server}"
+      hashtags: ["#furry", "#femboy", "#furrymemes", "#lgbtq", "#reels"]
     facebook:
-      hashtags: ["#memes", "#funny"]
+      hashtags: ["#furry", "#femboy", "#lgbtq"]
     tiktok:
-      privacy_level: PUBLIC_TO_EVERYONE   # falls back to what TikTok allows (unaudited apps: SELF_ONLY)
-      hashtags: ["#memes", "#fyp"]
+      mode: drafts           # drafts (video.upload: you publish from the app) | direct (video.publish)
+      template: "{title}\n\n{credit}\n💗 {server_name}, {server}"
+      privacy_level: PUBLIC_TO_EVERYONE   # direct mode only
+      hashtags: ["#furry", "#femboy", "#fyp"]
 
 schedule:
   interval_minutes: 30   # how often `run` wakes up
-  timezone: UTC
+  timezone: UTC          # e.g. America/New_York
   quiet_hours: [2, 7]    # [start, end) local hours with no posting; [] to disable
   max_attempts: 3        # give up on a post/platform pair after this many failures
+  # Turn each platform on once its keys are in .env
   platforms:
-    twitter:   { enabled: true,  max_per_day: 8, min_gap_minutes: 90 }
-    youtube:   { enabled: true,  max_per_day: 4, min_gap_minutes: 180 }
-    instagram: { enabled: true,  max_per_day: 4, min_gap_minutes: 180 }
-    facebook:  { enabled: false, max_per_day: 4, min_gap_minutes: 180 }
+    twitter:   { enabled: false, max_per_day: 6, min_gap_minutes: 120 }
+    youtube:   { enabled: false, max_per_day: 3, min_gap_minutes: 240 }
+    instagram: { enabled: false, max_per_day: 3, min_gap_minutes: 240 }
+    facebook:  { enabled: false, max_per_day: 3, min_gap_minutes: 240 }
     tiktok:    { enabled: false, max_per_day: 3, min_gap_minutes: 240 }
 
 # AI captions + screening with Claude (needs ANTHROPIC_API_KEY). Claude looks at each post's
 # image / a video frame, writes a caption per platform, and skips posts that shouldn't be
-# reposted (NSFW, gore, private people, personal info, politics...). The credit line is still
-# added by the templates above, with Claude's text in place of {title}.
+# posted. The credit line is still added by the templates above.
 ai:
-  enabled: false
+  enabled: true
   model: claude-opus-5-5
   effort: low            # low is plenty for captions; raise to medium/high for better judgement
-  vision: true           # send the image / a video frame (costs more tokens, much better captions)
+  vision: true           # send the image / a video frame (needed for screening)
   screening: true        # let Claude veto posts
-  voice: "witty, friendly, internet-native"
+  require_screening: true  # if Claude can't be reached, wait instead of posting unscreened
+  block_real_people: true  # skip selfies, fursuit photos, cosplay, IRL clips of people
+  extra_rules: |
+    This is the account of soft hearts, a friendly LGBTQ+ furry and femboy Discord community.
+    Only SFW content: no sexual or suggestive content, no lewd art, no fetish content, no
+    underwear or bulge focus, nothing that sexualizes anyone, and never anything that puts a
+    child or childlike character in a suggestive context. Skip hate, slurs and drama, even as a joke.
+  voice: "soft, playful, wholesome and queer-friendly internet humour"
+
+# Instagram Login tokens expire after 60 days; the bot renews them this often.
+instagram:
+  refresh_token_days: 7
 
 dashboard:
   host: 127.0.0.1        # use 0.0.0.0 only behind a firewall, and set DASHBOARD_PASSWORD
