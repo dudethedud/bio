@@ -1,5 +1,6 @@
-# Free on-computer picture screening (ai.provider: local). About 1 GB of models download on first use.
-# On Windows/Linux without an NVIDIA setup this installs the CPU version, which is fast enough.
-transformers>=4.44
-torch>=2.3
+# Free on-computer picture screening (ai.provider: local). About 700 MB of models download on first use.
+# Uses ONNX Runtime, not PyTorch (Windows Smart App Control blocks PyTorch's files).
+onnxruntime>=1.18
+tokenizers>=0.19
+numpy>=1.26
 pillow>=10.0

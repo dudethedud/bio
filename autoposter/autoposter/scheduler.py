@@ -75,7 +75,8 @@ class Engine:
             try:
                 if acfg.get("provider", "claude") == "local":
                     from .local_screen import LocalScreener
-                    self._captioner = LocalScreener({**(acfg.get("local") or {}),
+                    self._captioner = LocalScreener({"model_dir": str(Path(self.cfg["media"]["workdir"]).parent / "models"),
+                                                     **(acfg.get("local") or {}),
                                                      "block_real_people": acfg.get("block_real_people", True)})
                 else:
                     from .ai import Captioner

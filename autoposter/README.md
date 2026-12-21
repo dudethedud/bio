@@ -84,7 +84,7 @@ How it works:
 
 Set `ai.provider: local` and run `pip install -r requirements-local-ai.txt` once. Every picture (and 5
 frames of every video or gif) goes through two free open models on your own computer, downloaded once
-from Hugging Face (~1 GB): an NSFW detector and CLIP, which tells drawings, memes and game screenshots apart
+from Hugging Face into `data/models` (~700 MB, run with ONNX Runtime, no PyTorch): an NSFW detector and CLIP, which tells drawings, memes and game screenshots apart
 from photos of real people, fursuiters or cosplayers and from revealing pictures. It's strict: unsure
 means skip. It writes no captions; posts use the templates, the artist's text or `captions.fallback_lines`.
 

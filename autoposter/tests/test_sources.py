@@ -591,3 +591,17 @@ def test_local_provider_post_uses_templates_and_fallback_lines(tmp_path, pic):
     eng = Engine(cfg, store, publishers={"twitter": pub}, captioner=LocalScreener({}, nsfw=nsfw, clip=clip))
     assert eng.post_to("twitter", post) == "ok"
     assert pub.calls[0]["caption"].startswith("art of the day 💗\n\n🎨 @mochi")
+
+
+def test_preprocess_follows_hf_configs():
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+    from autoposter.local_screen import preprocess
+    im = Image.new("RGB", (400, 300), (255, 0, 0))
+    clip_cfg = {"size": {"shortest_edge": 224}, "crop_size": {"height": 224, "width": 224}, "do_center_crop": True,
+                "image_mean": [0.48145466, 0.4578275, 0.40821073], "image_std": [0.26862954, 0.26130258, 0.27577711]}
+    out = preprocess(im, clip_cfg)
+    assert out.shape == (1, 3, 224, 224) and out.dtype == np.float32
+    assert abs(out[0, 0, 0, 0] - (1 - 0.48145466) / 0.26862954) < 0.02
+    vit = preprocess(im, {"size": {"height": 224, "width": 224}, "do_center_crop": False})
+    assert vit.shape == (1, 3, 224, 224) and abs(vit[0, 0, 5, 5] - 1.0) < 1e-3 and abs(vit[0, 1, 5, 5] + 1.0) < 1e-3

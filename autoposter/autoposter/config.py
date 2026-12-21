@@ -101,8 +101,8 @@ DEFAULTS: dict[str, Any] = {
         # local  = free screening on this computer, no captions (pip install -r requirements-local-ai.txt)
         "provider": "claude",
         "local": {
-            "nsfw_model": "Falconsai/nsfw_image_detection",
-            "clip_model": "openai/clip-vit-base-patch32",
+            "nsfw_model": "onnx-community/nsfw_image_detection-ONNX",
+            "clip_model": "Xenova/clip-vit-base-patch32",
             "nsfw_threshold": 0.3,
             "sexual_threshold": 0.25,
             "people_threshold": 0.35,
