@@ -47,7 +47,8 @@ DEFAULTS: dict[str, Any] = {
         "skip_no_repost": True,
         "blocked_authors": [],
         "blocked_keywords": [],
-        "credit_template": "🎨 {name} (@{handle} on bluesky)",
+        "credit_template": "🎨 @{handle} on bluesky",
+        "credit_artist_template": "🎨 {artist} (via @{handle} on bluesky)",
     },
     "inbox": {
         "path": "data/inbox",

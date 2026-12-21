@@ -411,7 +411,7 @@ def test_bluesky_filters_and_credit():
     ids = [p.id.split("-")[2] for p in out]
     assert ids == ["ok1", "vid", "rwm", "girl"]
     first = out[0]
-    assert first.credit == "🎨 Pastel Paws (@artist.bsky.social on bluesky)"
+    assert first.credit == "🎨 @artist.bsky.social on bluesky"
     assert first.title == "my new piece!" and first.source == "bluesky" and first.media_type == "image"
     assert first.source_url == "https://bsky.app/profile/artist.bsky.social/post/ok1"
     assert first.full_permalink == first.source_url and first.url.endswith("ok1a.jpg")
@@ -456,3 +456,12 @@ def test_bluesky_example_config_blocks():
     assert src.eligible(bsky_post("x", "sleepy girl fox"), now)
     for text in ("fursuit friday!", "YCH open", "selfie time", "18+ link in bio"):
         assert not src.eligible(bsky_post("x", text), now), text
+
+
+def test_bluesky_credits_named_artist_not_reposter():
+    posts = [bsky_post("rp", "I should have never installed Windows 11.\n\n🎨 @ankor.bsky.social", handle="psi.bsky.social"),
+             bsky_post("own", "new art!\nart by @psi.bsky.social", handle="psi.bsky.social")]
+    out = bs.BlueskySource(BCFG, api=FakeBsky(search=posts)).fetch()
+    assert out[0].credit == "🎨 @ankor.bsky.social (via @psi.bsky.social on bluesky)"
+    assert out[0].title == "I should have never installed Windows 11."
+    assert out[1].credit == "🎨 @psi.bsky.social on bluesky"

@@ -22,7 +22,8 @@ bluesky:
   blocked_authors: []          # handles to never take from (add anyone who asks)
   blocked_keywords: [nsfw, "18+", "minors dni", lewd, suggestive, selfie, "fit check", "my outfit",
                      fursuit, cosplay, irl, commission, ych, adopt, "for sale", raffle, giveaway]
-  credit_template: "🎨 {name} (@{handle} on bluesky)"
+  credit_template: "🎨 @{handle} on bluesky"     # {name} = display name (often jokes or shop links)
+  credit_artist_template: "🎨 {artist} (via @{handle} on bluesky)"   # when the post names another artist
 
 # Your server. {server} in captions becomes `link`, except on the `link_in_bio` platforms, where
 # links in captions don't work: there it says `in_bio_text` (put discord.gg/femboii in those bios).

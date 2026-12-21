@@ -16,8 +16,10 @@ Every post is checked before it is queued:
   "do not repost", "DNR", "don't reupload" and the like;
 - the AI screening still looks at every picture / video frame before it is posted.
 
-Credit: `credit_template` (default "🎨 {name} (@{handle} on bluesky)"), and {source} / the YouTube
-description link to the original post.
+Credit: `credit_template` (default "🎨 @{handle} on bluesky"; display names are left out because they
+often carry jokes, swearing or shop links). When the post itself names the artist ("🎨 @someone",
+"art by @someone", "artist: someone"), the poster isn't the artist, so `credit_artist_template` is used
+("🎨 @someone (via @poster on bluesky)"). {source} / the YouTube description link to the original post.
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ import requests
 
 from .config import env
 from .models import Post
+from .submissions import parse_submission_text
 
 log = logging.getLogger(__name__)
 
@@ -233,9 +236,15 @@ class BlueskySource:
     def to_posts(self, p: dict) -> list[Post]:
         author = p["author"]
         name = (author.get("displayName") or author["handle"]).strip()[:60]
-        credit = self.cfg.get("credit_template", "🎨 {name} (@{handle} on bluesky)").format(
-            name=name, handle=author["handle"])
-        text = HASHTAG_OR_LINK.sub("", (p.get("record") or {}).get("text") or "")
+        caption, artist, _ = parse_submission_text((p.get("record") or {}).get("text") or "")
+        artist = artist.strip()
+        if artist and artist.lstrip("@").lower() != author["handle"].lower():
+            credit = self.cfg.get("credit_artist_template", "🎨 {artist} (via @{handle} on bluesky)").format(
+                artist=artist, handle=author["handle"], name=name)
+        else:
+            credit = self.cfg.get("credit_template", "🎨 @{handle} on bluesky").format(
+                name=name, handle=author["handle"])
+        text = HASHTAG_OR_LINK.sub("", caption)
         text = re.sub(r"[ \t]+", " ", text).strip()[:300]
         url = post_url(p)
         rkey = p["uri"].rsplit("/", 1)[-1]

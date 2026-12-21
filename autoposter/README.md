@@ -25,7 +25,7 @@ account by hand, create an **app password** (Settings → Privacy and security �
 bot to them (the safest setup: artists who agreed to reposts). A post is only taken if it has a picture
 or video, enough likes, no adult or moderation labels (on the post or the author), none of the
 `blocked_keywords` (whole words), and neither the post nor the artist's bio says "no reposts", "do not
-repost", "DNR" or "don't reupload". Credit: "🎨 name (@handle on bluesky)" plus a link to the original
+repost", "DNR" or "don't reupload". Credit: "🎨 @handle on bluesky" (or "🎨 @artist (via @poster on bluesky)" when the post names the artist) plus a link to the original
 post on YouTube. Add anyone who asks to `blocked_authors`.
 
 **Discord #submit channel.** Members post memes, art or clips in #submit. A staff member (any role in
