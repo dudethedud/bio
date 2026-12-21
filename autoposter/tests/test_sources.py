@@ -165,10 +165,17 @@ def test_empty_title_has_no_gap_and_youtube_fallback():
     cfg = load_config("config.example.yaml")
     post = submission_post(id="i1", source="inbox", title="", author="Mochi", media_type="image",
                            local_path="x.png", credit="🎨 art by Mochi")
+    lines = cfg["captions"]["fallback_lines"]
     tw = captions.for_platform("twitter", post, platform_caption_cfg(cfg, "twitter"))["caption"]
-    assert tw.startswith("🎨 art by Mochi")
+    first, _, rest = tw.partition("\n\n")
+    assert first in lines and rest.startswith("🎨 art by Mochi")
     yt = captions.for_platform("youtube", post, platform_caption_cfg(cfg, "youtube"))
-    assert yt["title"] == "fresh from the soft hearts discord #shorts" and "Source:" not in yt["description"]
+    assert yt["title"] == first + " #shorts" and "Source:" not in yt["description"]
+    cfg["captions"]["fallback_lines"] = []
+    tw = captions.for_platform("twitter", post, platform_caption_cfg(cfg, "twitter"))["caption"]
+    assert tw.startswith("🎨 art by Mochi")   # no lines: credit first, no empty gap
+    yt = captions.for_platform("youtube", post, platform_caption_cfg(cfg, "youtube"))
+    assert yt["title"] == "fresh from the soft hearts discord #shorts"
 
 
 def test_reddit_credit_unchanged():
