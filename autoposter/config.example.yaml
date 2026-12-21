@@ -38,6 +38,8 @@ captions:
       tags: [memes, funny, shorts]
     instagram:
       hashtags: ["#memes", "#funny", "#reels"]
+    facebook:
+      hashtags: ["#memes", "#funny"]
     tiktok:
       privacy_level: PUBLIC_TO_EVERYONE   # falls back to what TikTok allows (unaudited apps: SELF_ONLY)
       hashtags: ["#memes", "#fyp"]
@@ -51,6 +53,23 @@ schedule:
     twitter:   { enabled: true,  max_per_day: 8, min_gap_minutes: 90 }
     youtube:   { enabled: true,  max_per_day: 4, min_gap_minutes: 180 }
     instagram: { enabled: true,  max_per_day: 4, min_gap_minutes: 180 }
+    facebook:  { enabled: false, max_per_day: 4, min_gap_minutes: 180 }
     tiktok:    { enabled: false, max_per_day: 3, min_gap_minutes: 240 }
+
+# AI captions + screening with Claude (needs ANTHROPIC_API_KEY). Claude looks at each post's
+# image / a video frame, writes a caption per platform, and skips posts that shouldn't be
+# reposted (NSFW, gore, private people, personal info, politics...). The credit line is still
+# added by the templates above, with Claude's text in place of {title}.
+ai:
+  enabled: false
+  model: claude-opus-5-5
+  effort: low            # low is plenty for captions; raise to medium/high for better judgement
+  vision: true           # send the image / a video frame (costs more tokens, much better captions)
+  screening: true        # let Claude veto posts
+  voice: "witty, friendly, internet-native"
+
+dashboard:
+  host: 127.0.0.1        # use 0.0.0.0 only behind a firewall, and set DASHBOARD_PASSWORD
+  port: 8000
 
 database: data/autoposter.db

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>autoposter</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e4e3de;
+    --accent: #2f6fed; --ok: #1f8a4c; --warn: #b7791f; --bad: #c2410c; --chip: #efeee9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141413; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9a9993; --line: #2e2e2b;
+            --accent: #6b9bff; --ok: #4cc27f; --warn: #e0a64a; --bad: #f07b52; --chip: #2a2a27; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+  header .spacer { flex: 1; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 20px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 7px; padding: 5px 11px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  select { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 7px; padding: 4px 6px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .platforms { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card .name { font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .card .count { font-size: 24px; font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
+  .card .count small { font-size: 13px; color: var(--muted); }
+  .bar { height: 4px; background: var(--chip); border-radius: 2px; overflow: hidden; margin: 6px 0 8px; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .muted { color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.on { background: var(--ok); } .dot.off { background: var(--muted); } .dot.paused { background: var(--warn); }
+  .queue { display: grid; gap: 8px; }
+  .item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; grid-template-columns: 84px 1fr auto; gap: 12px; align-items: start; }
+  .item.skipped { opacity: .5; }
+  .thumb { width: 84px; height: 84px; border-radius: 7px; background: var(--chip); object-fit: cover; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; overflow: hidden; }
+  .title { font-weight: 600; margin-bottom: 2px; word-break: break-word; }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .ai { font-size: 12.5px; margin-top: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .chip { background: var(--chip); border-radius: 99px; padding: 1px 9px; font-size: 12px; white-space: nowrap; }
+  .chip.ok { color: var(--ok); } .chip.failed { color: var(--bad); }
+  .actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 150px; }
+  .actions .row { display: flex; gap: 6px; }
+  .cols { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 600px) {
+    header { flex-wrap: wrap; padding: 12px 16px; } header .spacer { flex-basis: 100%; height: 0; }
+    header button { flex: 1; padding: 6px 8px; } main { padding: 16px; }
+    .platforms { grid-template-columns: repeat(2, 1fr); } .card { padding: 12px; }
+  }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } .item { grid-template-columns: 64px 1fr; } .item .actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; } .thumb { width: 64px; height: 64px; } }
+  .list { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .list > div { padding: 9px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .list > div:first-child { border-top: 0; }
+  .err { color: var(--bad); font-size: 12px; word-break: break-word; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .toolbar h2 { margin: 0; flex: 1; }
+  .empty { color: var(--muted); padding: 20px; text-align: center; }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>autoposter</h1>
+  <span id="aiBadge" class="chip" hidden>AI captions</span>
+  <span class="spacer"></span>
+  <button id="harvest">Harvest Reddit</button>
+  <button id="tick">Run schedule now</button>
+  <button id="pauseAll"></button>
+</header>
+<main>
+  <section>
+    <h2>Platforms · last 24h</h2>
+    <div class="platforms" id="platforms"></div>
+  </section>
+  <div class="cols">
+    <section>
+      <div class="toolbar">
+        <h2>Queue</h2>
+        <label class="muted"><input type="checkbox" id="showSkipped"> show skipped</label>
+      </div>
+      <div class="queue" id="queue"></div>
+    </section>
+    <section>
+      <h2>Background jobs</h2>
+      <div class="list" id="jobs"></div>
+      <h2 style="margin-top:20px">Recent activity</h2>
+      <div class="list" id="recent"></div>
+    </section>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+// All text from Reddit is untrusted: build DOM with textContent only, never innerHTML.
+const $ = (id) => document.getElementById(id);
+let state = null;
+const LABELS = { twitter: "X", youtube: "YouTube", instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok" };
+const label = (p) => LABELS[p] || p;
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c) node.append(c);
+  return node;
+}
+function safeUrl(u) {
+  try { const url = new URL(u, location.href); return ["http:", "https:"].includes(url.protocol) ? url.href : null; }
+  catch { return null; }
+}
+function ago(ts) {
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2500);
+}
+async function api(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { toast(data.error || "Request failed"); throw new Error(data.error); }
+  return data;
+}
+
+function renderPlatforms() {
+  const box = $("platforms"); box.replaceChildren();
+  for (const p of state.platforms) {
+    const cls = !p.enabled ? "off" : p.paused ? "paused" : "on";
+    const pct = p.max_per_day ? Math.min(100, 100 * p.posted_today / p.max_per_day) : 0;
+    box.append(el("div", { class: "card" },
+      el("div", { class: "name" }, el("span", { text: label(p.name) }), el("span", { class: "dot " + cls, title: cls })),
+      el("div", { class: "count" }, String(p.posted_today), el("small", { text: " / " + p.max_per_day })),
+      el("div", { class: "bar" }, el("div", { style: "width:" + pct + "%" })),
+      el("div", { class: "meta", text: p.status }),
+      p.enabled ? el("button", { style: "margin-top:8px", text: p.paused ? "Resume" : "Pause",
+        onclick: async () => { await api("/api/pause", { platform: p.name, paused: !p.paused }); refresh(); } }) : null,
+    ));
+  }
+  $("pauseAll").textContent = state.paused_all ? "Resume everything" : "Pause everything";
+  $("pauseAll").className = state.paused_all ? "primary" : "danger";
+  $("aiBadge").hidden = !state.ai_enabled;
+}
+
+function renderQueue() {
+  const box = $("queue"); box.replaceChildren();
+  const showSkipped = $("showSkipped").checked;
+  const items = state.queue.filter((q) => showSkipped || !q.skipped);
+  if (!items.length) { box.append(el("div", { class: "empty", text: "Queue is empty — click “Harvest Reddit”." })); return; }
+  const enabled = state.platforms.filter((p) => p.enabled).map((p) => p.name);
+  for (const q of items) {
+    let thumb;
+    const src = q.thumb && safeUrl(q.thumb);
+    if (src && q.local_video) thumb = el("video", { class: "thumb", src, muted: true, preload: "metadata" });
+    else if (src) thumb = el("img", { class: "thumb", src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" });
+    else thumb = el("div", { class: "thumb", text: q.media_type });
+
+    const chips = el("div", { class: "chips" });
+    for (const [plat, pub] of Object.entries(q.publications)) {
+      const href = pub.url && safeUrl(pub.url);
+      const chip = el(href ? "a" : "span", { class: "chip " + pub.status, href: href || undefined, target: href ? "_blank" : undefined,
+        rel: "noopener", title: pub.error || "", text: (pub.status === "ok" ? "✓ " : "✕ ") + label(plat) });
+      chips.append(chip);
+    }
+
+    const select = el("select", {}, ...enabled.map((p) => el("option", { value: p, text: label(p) })));
+    const failed = Object.entries(q.publications).filter(([, p]) => p.status === "failed");
+    const actions = el("div", { class: "actions" },
+      enabled.length && !q.skipped ? el("div", { class: "row" }, select,
+        el("button", { class: "primary", text: "Post", onclick: async (e) => {
+          e.target.disabled = true;
+          await api("/api/post", { post_id: q.id, platform: select.value }).catch(() => {});
+          toast("Posting to " + label(select.value) + "…"); refresh();
+        } })) : null,
+      el("button", { class: q.skipped ? "" : "danger", text: q.skipped ? "Unskip" : "Skip",
+        onclick: async () => { await api("/api/skip", { post_id: q.id, skipped: !q.skipped }); refresh(); } }),
+      ...failed.map(([plat]) => el("button", { text: "Retry " + label(plat),
+        onclick: async () => { await api("/api/retry", { post_id: q.id, platform: plat }); toast("Will retry on next run"); refresh(); } })),
+    );
+
+    const ai = q.ai ? el("div", { class: "ai" },
+      q.ai.skip ? el("span", { class: "err", text: "AI skipped: " + (q.ai.skip_reason || "") })
+                : el("span", {}, el("span", { class: "muted", text: "AI: " }), q.ai.twitter || "")) : null;
+
+    const permalink = safeUrl(q.permalink);
+    box.append(el("div", { class: "item" + (q.skipped ? " skipped" : "") },
+      thumb,
+      el("div", {},
+        el("div", { class: "title", text: q.title }),
+        el("div", { class: "meta" },
+          "r/" + q.subreddit + " · u/" + q.author + " · ▲ " + q.score.toLocaleString() + " · " + q.media_type + " · " + ago(q.created_utc) + " · ",
+          permalink ? el("a", { href: permalink, target: "_blank", rel: "noopener", text: "reddit" }) : null),
+        ai, chips),
+      actions));
+  }
+}
+
+function renderLists() {
+  const jobs = $("jobs"); jobs.replaceChildren();
+  if (!state.jobs.length) jobs.append(el("div", { class: "muted", text: "No jobs yet" }));
+  for (const j of state.jobs) {
+    jobs.append(el("div", {},
+      el("div", {}, el("strong", { text: j.status === "running" ? "⏳ " : j.status === "done" ? "✓ " : "✕ " }), j.desc,
+        el("span", { class: "muted", text: " · " + ago(j.started) })),
+      j.message ? el("div", { class: j.status === "failed" ? "err" : "muted", text: j.message }) : null));
+  }
+  const recent = $("recent"); recent.replaceChildren();
+  if (!state.recent.length) recent.append(el("div", { class: "muted", text: "Nothing posted yet" }));
+  for (const r of state.recent) {
+    const href = r.url && safeUrl(r.url);
+    recent.append(el("div", {},
+      el("div", {}, el("span", { class: "chip " + r.status, text: label(r.platform) }), " ",
+        href ? el("a", { href, target: "_blank", rel: "noopener", text: r.title || r.post_id }) : (r.title || r.post_id)),
+      el("div", { class: "meta", text: ago(r.at) }),
+      r.error ? el("div", { class: "err", text: r.error.slice(0, 300) }) : null));
+  }
+}
+
+async function refresh() {
+  try {
+    const res = await fetch("/api/state");
+    state = await res.json();
+    renderPlatforms(); renderQueue(); renderLists();
+  } catch (e) { toast("Can't reach autoposter"); }
+}
+
+$("harvest").onclick = async () => { await api("/api/harvest"); toast("Harvesting…"); refresh(); };
+$("tick").onclick = async () => { await api("/api/tick"); toast("Running schedule…"); refresh(); };
+$("pauseAll").onclick = async () => { await api("/api/pause", { platform: "all", paused: !state.paused_all }); refresh(); };
+$("showSkipped").onchange = renderQueue;
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

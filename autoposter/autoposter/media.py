@@ -10,7 +10,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 # Per-platform hard limits (seconds) used when trimming.
-MAX_SECONDS = {"twitter": 140, "youtube": 180, "instagram": 90, "tiktok": 600}
+MAX_SECONDS = {"twitter": 140, "youtube": 180, "instagram": 90, "facebook": 90, "tiktok": 600}
 TWITTER_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 
 
@@ -116,7 +116,7 @@ def prepare(platform: str, src: str, kind: str, post_id: str, mcfg: dict) -> tup
             make_twitter_video(src, str(dst))
         return str(dst), "video"
 
-    # One vertical render is shared by YouTube, Instagram and TikTok, so it is trimmed
+    # One vertical render is shared by YouTube, Instagram, Facebook and TikTok, so it is trimmed
     # to the strictest of their limits (Instagram's 90s).
     dst = out_dir / f"{post_id}_vertical.mp4"
     if not dst.exists():

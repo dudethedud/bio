@@ -8,7 +8,7 @@ from .base import Publisher, PublishError
 
 log = logging.getLogger(__name__)
 
-PLATFORMS = ("twitter", "youtube", "instagram", "tiktok")
+PLATFORMS = ("twitter", "youtube", "instagram", "facebook", "tiktok")
 
 
 def build(platform: str, cfg: dict) -> Publisher:
@@ -22,6 +22,9 @@ def build(platform: str, cfg: dict) -> Publisher:
     if platform == "instagram":
         from .instagram import InstagramPublisher
         return InstagramPublisher()
+    if platform == "facebook":
+        from .facebook import FacebookPublisher
+        return FacebookPublisher()
     if platform == "tiktok":
         from .tiktok import TikTokPublisher
         return TikTokPublisher(ccfg)

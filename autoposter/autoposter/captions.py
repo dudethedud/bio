@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from .models import Post
 
-LIMITS = {"twitter": 280, "youtube_title": 100, "youtube": 5000, "instagram": 2200, "tiktok": 2200}
+LIMITS = {"twitter": 280, "youtube_title": 100, "youtube": 5000, "instagram": 2200, "facebook": 2200,
+          "tiktok": 2200}
 
 
 class _SafeDict(dict):
@@ -21,7 +23,8 @@ def _fields(post: Post, title: str) -> dict:
 
 
 def clean_title(title: str) -> str:
-    title = re.sub(r"\s+", " ", title).strip()
+    title = re.sub(r"[ \t\r]+", " ", title)
+    title = re.sub(r"\n{3,}", "\n\n", title).strip()
     # Strip reddit-specific prefixes like "[OC]" / "r/memes" mentions that look odd elsewhere
     title = re.sub(r"^\[(oc|OC)\]\s*", "", title)
     return title
@@ -48,15 +51,36 @@ def render(template: str, post: Post, hashtags: list[str] | None = None, limit: 
     return text[: limit - 1].rstrip() + "…"
 
 
-def for_platform(platform: str, post: Post, ccfg: dict) -> dict:
-    """Return the text fields a publisher needs, e.g. {'caption': ...} or {'title':..., 'description':...}."""
+def _merge_tags(*groups: list[str] | None) -> list[str]:
+    seen, out = set(), []
+    for group in groups:
+        for tag in group or []:
+            tag = "#" + str(tag).strip().lstrip("#").replace(" ", "")
+            if len(tag) > 1 and tag.lower() not in seen:
+                seen.add(tag.lower())
+                out.append(tag)
+    return out
+
+
+def for_platform(platform: str, post: Post, ccfg: dict, ai: dict | None = None) -> dict:
+    """Return the text fields a publisher needs, e.g. {'caption': ...} or {'title':..., 'description':...}.
+
+    With `ai` (output of ai.Captioner), Claude's text replaces the Reddit title inside the same
+    templates, so the credit line and length limits still apply.
+    """
     template = ccfg.get("template", "{title}")
     hashtags = ccfg.get("hashtags", [])
+    if ai and not ai.get("skip"):
+        hashtags = _merge_tags(ai.get("hashtags"), hashtags)[:8]
     if platform == "youtube":
-        title = render(ccfg.get("title_template", "{title} #shorts"), post, None, LIMITS["youtube_title"])
+        title_post = replace(post, title=ai["youtube_title"]) if ai and ai.get("youtube_title") else post
+        desc_post = replace(post, title=ai["youtube_description"]) if ai and ai.get("youtube_description") else post
+        title = render(ccfg.get("title_template", "{title} #shorts"), title_post, None, LIMITS["youtube_title"])
         return {
             "title": title,
-            "description": render(template + "\n\nSource: {permalink}", post, hashtags, LIMITS["youtube"]),
+            "description": render(template + "\n\nSource: {permalink}", desc_post, hashtags, LIMITS["youtube"]),
             "tags": ccfg.get("tags", []),
         }
-    return {"caption": render(template, post, hashtags, LIMITS.get(platform, 2200))}
+    body = ai.get(platform) if ai else None
+    text_post = replace(post, title=body) if body else post
+    return {"caption": render(template, text_post, hashtags, LIMITS.get(platform, 2200))}

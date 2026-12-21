@@ -20,12 +20,16 @@ def _engine(args, need_source: bool = True) -> Engine:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="autoposter", description="Reddit memes/videos -> X, Shorts, Reels, TikTok")
+    ap = argparse.ArgumentParser(prog="autoposter", description="Reddit memes/videos -> X, Shorts, Reels, Facebook, TikTok")
     ap.add_argument("-c", "--config", help="config file (default: config.yaml)")
     ap.add_argument("--dry-run", action="store_true", help="download/convert but don't upload anything")
     ap.add_argument("-v", "--verbose", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("run", help="run forever: harvest + post on schedule")
+    r = sub.add_parser("run", help="run forever: harvest + post on schedule")
+    r.add_argument("--dashboard", action="store_true", help="also serve the web dashboard")
+    d = sub.add_parser("dashboard", help="serve only the web dashboard")
+    d.add_argument("--host")
+    d.add_argument("--port", type=int)
     sub.add_parser("tick", help="one harvest + posting cycle (use from cron)")
     sub.add_parser("harvest", help="only fetch new Reddit posts into the queue")
     p = sub.add_parser("post", help="post right now to one platform, ignoring the schedule")
@@ -43,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "auth":
         from .publishers.youtube import authorize
         print("Saved token to", authorize(args.port))
+        return 0
+    if args.cmd == "dashboard":
+        from .dashboard import serve
+        serve(load_config(args.config), args.host, args.port)
         return 0
     if args.cmd == "status":
         eng = _engine(args, need_source=False)
@@ -73,5 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "tick":
         eng.tick()
     elif args.cmd == "run":
+        if args.dashboard:
+            from .dashboard import serve
+            serve(eng.cfg, block=False)
         eng.run_forever()
     return 0

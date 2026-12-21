@@ -44,6 +44,15 @@ DEFAULTS: dict[str, Any] = {
         "max_attempts": 3,
         "platforms": {},
     },
+    "ai": {
+        "enabled": False,
+        "model": "claude-opus-5-5",
+        "effort": "low",
+        "vision": True,
+        "screening": True,
+        "voice": "witty, friendly, internet-native",
+    },
+    "dashboard": {"host": "127.0.0.1", "port": 8000},
     "database": "data/autoposter.db",
 }
 

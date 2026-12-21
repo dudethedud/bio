@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +17,9 @@ from .publishers import DryRunPublisher, PLATFORMS, Publisher, build
 from .reddit_source import download
 
 log = logging.getLogger(__name__)
+
+# Serializes uploads when the scheduler and the dashboard run in the same process.
+POST_LOCK = threading.Lock()
 
 
 def in_quiet_hours(scfg: dict, now: datetime | None = None) -> bool:
@@ -32,6 +36,8 @@ def platform_due(store: Store, platform: str, pcfg: dict, now: float | None = No
     now = now or time.time()
     if not pcfg.get("enabled", False):
         return False, "disabled"
+    if store.is_paused(platform):
+        return False, "paused"
     count = store.posted_since(platform, now - 86400)
     if count >= pcfg.get("max_per_day", 1):
         return False, f"daily cap reached ({count})"
@@ -44,10 +50,39 @@ def platform_due(store: Store, platform: str, pcfg: dict, now: float | None = No
 
 class Engine:
     def __init__(self, cfg: dict, store: Store, source=None, dry_run: bool = False,
-                 publishers: dict[str, Publisher] | None = None, downloader=download):
+                 publishers: dict[str, Publisher] | None = None, downloader=download, captioner=None):
         self.cfg, self.store, self.source, self.dry_run = cfg, store, source, dry_run
         self._publishers: dict[str, Publisher | None] = dict(publishers or {})
         self.download = downloader
+        self._captioner = captioner
+        self._captioner_failed = False
+
+    def captioner(self):
+        acfg = self.cfg.get("ai") or {}
+        if not acfg.get("enabled") or self._captioner_failed:
+            return None
+        if self._captioner is None:
+            try:
+                from .ai import Captioner
+                self._captioner = Captioner(acfg)
+            except Exception as exc:
+                log.error("AI captions disabled: %s", exc)
+                self._captioner_failed = True
+                return None
+        return self._captioner
+
+    def ai_for(self, post: Post, src: str) -> dict | None:
+        """Cached Claude output for a post (generated once, reused by every platform)."""
+        cached = self.store.get_ai(post.id)
+        if cached is not None:
+            return cached
+        captioner = self.captioner()
+        if captioner is None:
+            return None
+        data = captioner.generate(post, src)
+        if data is not None:
+            self.store.set_ai(post.id, data)
+        return data
 
     def publisher(self, platform: str) -> Publisher | None:
         if platform not in self._publishers:
@@ -85,11 +120,17 @@ class Engine:
             log.warning("Download failed for %s (%s); skipping post", post.id, exc)
             self.store.mark_skipped(post.id)
             return "skip"
+        ai = self.ai_for(post, src)
+        if ai and ai.get("skip") and (self.cfg.get("ai") or {}).get("screening", True):
+            log.info("AI screening skipped %s: %s", post.id, ai.get("skip_reason"))
+            self.store.mark_skipped(post.id)
+            return "skip"
         try:
             kind = "image" if post.media_type == "image" else "video"
             path, kind = media.prepare(platform, src, kind, post.id, self.cfg["media"])
-            text = captions.for_platform(platform, post, platform_caption_cfg(self.cfg, platform))
-            result = pub.publish(path, kind, text, post)
+            text = captions.for_platform(platform, post, platform_caption_cfg(self.cfg, platform), ai)
+            with POST_LOCK:
+                result = pub.publish(path, kind, text, post)
         except Exception as exc:
             log.error("%s: failed to publish %s: %s", platform, post.id, exc)
             self.store.record(post.id, platform, ok=False, error=str(exc))

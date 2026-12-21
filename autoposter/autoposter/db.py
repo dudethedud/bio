@@ -1,6 +1,7 @@
 """SQLite state: harvested posts and per-platform publication history."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS publications (
     UNIQUE(post_id, platform)
 );
 CREATE INDEX IF NOT EXISTS idx_pub_platform ON publications(platform, status, updated_at);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 """
 
 
@@ -33,9 +35,17 @@ class Store:
     def __init__(self, path: str):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(path)
+        # The dashboard runs in its own thread with its own Store; WAL + a busy timeout let
+        # it read while the scheduler writes.
+        self.conn = sqlite3.connect(path, timeout=30, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        if path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.executescript(SCHEMA)
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(posts)")}
+        if "ai_json" not in cols:  # added in 0.2
+            self.conn.execute("ALTER TABLE posts ADD COLUMN ai_json TEXT")
+            self.conn.commit()
 
     # ---- posts ----
     def add_post(self, post: Post) -> bool:
@@ -59,9 +69,44 @@ class Store:
         self.conn.execute("UPDATE posts SET local_path=? WHERE id=?", (path, post_id))
         self.conn.commit()
 
-    def mark_skipped(self, post_id: str) -> None:
-        self.conn.execute("UPDATE posts SET skipped=1 WHERE id=?", (post_id,))
+    def mark_skipped(self, post_id: str, skipped: bool = True) -> None:
+        self.conn.execute("UPDATE posts SET skipped=? WHERE id=?", (int(skipped), post_id))
         self.conn.commit()
+
+    def get_ai(self, post_id: str) -> dict | None:
+        row = self.conn.execute("SELECT ai_json FROM posts WHERE id=?", (post_id,)).fetchone()
+        return json.loads(row[0]) if row and row[0] else None
+
+    def set_ai(self, post_id: str, data: dict) -> None:
+        self.conn.execute("UPDATE posts SET ai_json=? WHERE id=?", (json.dumps(data), post_id))
+        self.conn.commit()
+
+    def reset_failures(self, post_id: str, platform: str) -> None:
+        self.conn.execute("DELETE FROM publications WHERE post_id=? AND platform=? AND status='failed'",
+                          (post_id, platform))
+        self.conn.commit()
+
+    def queue(self, limit: int = 50, include_skipped: bool = False) -> list[sqlite3.Row]:
+        where = "" if include_skipped else "WHERE skipped = 0"
+        return self.conn.execute(
+            f"SELECT * FROM posts {where} ORDER BY skipped ASC, score DESC LIMIT ?", (limit,)
+        ).fetchall()
+
+    def publications_for(self, post_id: str) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM publications WHERE post_id=?", (post_id,)).fetchall()
+
+    # ---- settings (pause switches etc.) ----
+    def get_setting(self, key: str, default: str | None = None) -> str | None:
+        row = self.conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row[0] if row else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        self.conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
+                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        self.conn.commit()
+
+    def is_paused(self, platform: str) -> bool:
+        return self.get_setting(f"paused:{platform}") == "1" or self.get_setting("paused:all") == "1"
 
     def next_candidates(self, platform: str, max_attempts: int, max_age_hours: float, limit: int = 10) -> list[Post]:
         """Best (highest-score) recent posts not yet published to `platform`."""
