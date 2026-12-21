@@ -1,4 +1,4 @@
-"""Builds the content sources listed in `sources:` (discord, inbox, reddit) as one source."""
+"""Builds the content sources listed in `sources:` (discord, inbox, bluesky, reddit) as one source."""
 from __future__ import annotations
 
 import logging
@@ -8,7 +8,7 @@ from .models import Post
 
 log = logging.getLogger(__name__)
 
-KNOWN = ("discord", "inbox", "reddit")
+KNOWN = ("discord", "inbox", "bluesky", "reddit")
 
 
 def library_dir(cfg: dict) -> str:
@@ -47,6 +47,9 @@ def build_sources(cfg: dict, store, only: list[str] | None = None) -> MultiSourc
             elif name == "inbox":
                 from .inbox_source import InboxSource
                 built.append(InboxSource(cfg.get("inbox") or {}, store, library_dir(cfg), max_video))
+            elif name == "bluesky":
+                from .bluesky_source import BlueskySource
+                built.append(BlueskySource(cfg.get("bluesky") or {}))
             elif name == "reddit":
                 from .reddit_source import RedditSource
                 src = RedditSource(cfg["reddit"])

@@ -117,14 +117,14 @@ class Store:
     def next_candidates(self, platform: str, max_attempts: int, max_age_hours: float, limit: int = 10) -> list[Post]:
         """Best (highest-score) posts not yet published to `platform`.
 
-        The age limit only applies to Reddit posts: approved submissions wait in the queue until posted.
+        The age limit applies to found posts (Reddit, Bluesky): submissions wait in the queue until posted.
         """
         cutoff = time.time() - max_age_hours * 3600
         rows = self.conn.execute(
             """
             SELECT p.* FROM posts p
             LEFT JOIN publications pub ON pub.post_id = p.id AND pub.platform = ?
-            WHERE p.skipped = 0 AND (COALESCE(p.source, 'reddit') != 'reddit' OR p.created_utc >= ?)
+            WHERE p.skipped = 0 AND (COALESCE(p.source, 'reddit') IN ('discord', 'inbox') OR p.created_utc >= ?)
               AND (pub.id IS NULL OR (pub.status = 'failed' AND pub.attempts < ?))
             ORDER BY p.score DESC
             LIMIT ?
@@ -174,7 +174,7 @@ class Store:
     def finished_submission_files(self, platforms: list[str], max_attempts: int) -> list[sqlite3.Row]:
         """Submission posts (Discord / inbox) that are skipped, or done on every platform in `platforms`."""
         rows = self.conn.execute(
-            "SELECT id, local_path, skipped FROM posts WHERE COALESCE(source, 'reddit') != 'reddit'"
+            "SELECT id, local_path, skipped FROM posts WHERE COALESCE(source, 'reddit') IN ('discord', 'inbox')"
             " AND local_path IS NOT NULL").fetchall()
         out = []
         for row in rows:

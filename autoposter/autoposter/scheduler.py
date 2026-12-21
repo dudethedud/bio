@@ -20,7 +20,10 @@ log = logging.getLogger(__name__)
 
 
 def download(post: Post, workdir: str) -> str:
-    """Reddit posts are downloaded on demand; submissions are saved when they are queued."""
+    """Reddit and Bluesky posts are downloaded on demand; submissions are saved when they are queued."""
+    if post.source == "bluesky":
+        from .bluesky_source import download as bluesky_download
+        return bluesky_download(post, workdir)
     if post.source != "reddit":
         raise FileNotFoundError(f"submission file is gone: {post.local_path or post.id}")
     return reddit_download(post, workdir)
@@ -172,7 +175,8 @@ class Engine:
 
     def post_next(self, platform: str) -> bool:
         scfg = self.cfg["schedule"]
-        for post in self.store.next_candidates(platform, scfg["max_attempts"], self.cfg["reddit"]["max_age_hours"]):
+        max_age = max(self.cfg["reddit"]["max_age_hours"], (self.cfg.get("bluesky") or {}).get("max_age_hours", 0))
+        for post in self.store.next_candidates(platform, scfg["max_attempts"], max_age):
             outcome = self.post_to(platform, post)
             if outcome == "ok":
                 return True

@@ -6,15 +6,27 @@ official API. Every post credits its creator and can promote your server with `{
 Optional **AI captions and screening** (Claude) and a **web dashboard**.
 
 ```
-Discord #submit (staff ✅) ─┐
-data/inbox folder ──────────┼─► queue (SQLite) ──► AI screening ──► ffmpeg ──► X, YouTube Shorts,
+Bluesky (search + artists) ─┐
+data/inbox folder ──────────┤
+Discord #submit (staff ✅) ─┼─► queue (SQLite) ──► AI screening ──► ffmpeg ──► X, YouTube Shorts,
 Reddit (needs API approval) ┘                      + captions                Instagram, Facebook, TikTok drafts
 ```
 
 ## Sources
 
-Set `sources:` in `config.yaml` (any of `discord`, `inbox`, `reddit`; they're checked in that order).
-Submissions go into the queue before Reddit posts, oldest first, and wait there until posted.
+Set `sources:` in `config.yaml` (any of `bluesky`, `inbox`, `discord`, `reddit`).
+Inbox and Discord submissions go into the queue first, oldest first, and wait there until posted;
+Bluesky and Reddit posts are ranked by likes/score and drop out after `max_age_hours`.
+
+**Bluesky (finds posts by itself).** Searches the hashtags in `bluesky.search` (top posts) and reads the
+accounts in `bluesky.artists`, through Bluesky's official API. Search needs a login: make a Bluesky
+account by hand, create an **app password** (Settings → Privacy and security → App passwords) and set
+`BLUESKY_HANDLE` / `BLUESKY_APP_PASSWORD`. `artists` work without it, and `only_artists: true` limits the
+bot to them (the safest setup: artists who agreed to reposts). A post is only taken if it has a picture
+or video, enough likes, no adult or moderation labels (on the post or the author), none of the
+`blocked_keywords` (whole words), and neither the post nor the artist's bio says "no reposts", "do not
+repost", "DNR" or "don't reupload". Credit: "🎨 name (@handle on bluesky)" plus a link to the original
+post on YouTube. Add anyone who asks to `blocked_authors`.
 
 **Discord #submit channel.** Members post memes, art or clips in #submit. A staff member (any role in
 `discord.staff_role_ids`) approves one by reacting ✅; a staff ❌ keeps it out, or takes it back out of the

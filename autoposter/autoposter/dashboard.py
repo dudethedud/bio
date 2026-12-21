@@ -82,7 +82,7 @@ def build_state(cfg: dict, store: Store, jobs: Jobs) -> dict:
             "source": post.source if post else "reddit", "credit": post.credit_line if post else "",
             "permalink": post.full_permalink if post else "", "tiktok_caption": tiktok_caption,
             "thumb": f"/media/{row['id']}" if row["local_path"] else (
-                row["url"] if row["media_type"] == "image" and (row["source"] or "reddit") == "reddit" else None),
+                row["url"] if row["media_type"] == "image" and (row["source"] or "reddit") in ("reddit", "bluesky") else None),
             "local_video": bool(row["local_path"]) and row["media_type"] != "image"
                            and not str(row["local_path"]).lower().endswith(".gif"),
             "created_utc": row["created_utc"], "publications": pubs,

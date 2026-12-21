@@ -1,9 +1,28 @@
 # Copy to config.yaml and edit.
 
 # Where posts come from, checked in this order every run:
-#   discord = staff-approved posts from the #submit channel   inbox = files you drop in data/inbox
-#   reddit  = subreddits (needs Reddit API approval; add it here once you have keys)
-sources: [discord, inbox]
+#   bluesky = finds popular SFW art and memes on Bluesky by itself   inbox = files you drop in data/inbox
+#   discord = staff-approved posts from a #submit channel   reddit = subreddits (needs Reddit API approval)
+sources: [bluesky, inbox]
+
+# Bluesky. Searching needs BLUESKY_HANDLE + BLUESKY_APP_PASSWORD in .env; `artists` work without them.
+# Posts with any adult/moderation label, by authors whose bio or post says "no reposts"/"DNR",
+# or with the blocked words are never taken, and the AI screening checks the rest.
+bluesky:
+  search: ["#furryart", "#furrymemes", "#furrymeme", "#femboyart", "#femboymeme", "#lgbtqmemes"]
+  artists: []                  # handles (e.g. someone.bsky.social) always checked, e.g. artists who said yes
+  only_artists: false          # true = only `artists`, no search (safest)
+  sort: top                    # top | latest
+  limit: 50                    # posts per search / artist each run
+  min_likes: 50                # artists in `artists` skip this
+  max_age_hours: 72
+  langs: [en]                  # [] = any language
+  max_images_per_post: 1       # multi-picture posts: how many pictures to use (each is its own post)
+  skip_no_repost: true         # respect "no reposts" in bios and posts
+  blocked_authors: []          # handles to never take from (add anyone who asks)
+  blocked_keywords: [nsfw, "18+", "minors dni", lewd, suggestive, selfie, "fit check", "my outfit",
+                     fursuit, cosplay, irl, commission, ych, adopt, "for sale", raffle, giveaway]
+  credit_template: "🎨 {name} (@{handle} on bluesky)"
 
 # Your server. {server} in captions becomes `link`, except on the `link_in_bio` platforms, where
 # links in captions don't work: there it says `in_bio_text` (put discord.gg/femboii in those bios).
@@ -100,7 +119,7 @@ schedule:
   timezone: UTC          # e.g. America/New_York
   quiet_hours: [2, 7]    # [start, end) local hours with no posting; [] to disable
   max_attempts: 3        # give up on a post/platform pair after this many failures
-  # Turn each platform on once its keys are in .env
+  # Turn each platform on once its keys are in .env (YouTube, Instagram and TikTok are the focus)
   platforms:
     twitter:   { enabled: false, max_per_day: 6, min_gap_minutes: 120 }
     youtube:   { enabled: false, max_per_day: 3, min_gap_minutes: 240 }

@@ -21,7 +21,7 @@ def _engine(args, need_source: bool = True) -> Engine:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="autoposter", description="Discord submissions, an inbox folder or Reddit -> X, Shorts, Reels, Facebook, TikTok")
+    ap = argparse.ArgumentParser(prog="autoposter", description="Bluesky, an inbox folder, Discord or Reddit -> X, Shorts, Reels, Facebook, TikTok")
     ap.add_argument("-c", "--config", help="config file (default: config.yaml)")
     ap.add_argument("--dry-run", action="store_true", help="download/convert but don't upload anything")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--host")
     d.add_argument("--port", type=int)
     sub.add_parser("tick", help="one harvest + posting cycle (use from cron)")
-    sub.add_parser("harvest", help="only fetch new posts (Discord, inbox, Reddit) into the queue")
+    sub.add_parser("harvest", help="only fetch new posts (Bluesky, inbox, Discord, Reddit) into the queue")
     p = sub.add_parser("post", help="post right now to one platform, ignoring the schedule")
     p.add_argument("platform", choices=PLATFORMS)
     p.add_argument("--post-id", help="specific post id from `status` or the dashboard (must be queued already)")

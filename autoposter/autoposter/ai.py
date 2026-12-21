@@ -77,6 +77,8 @@ def system_prompt(acfg: dict) -> str:
 def describe_source(post: Post) -> str:
     if post.source == "discord":
         return "Source: submitted by a member of our Discord community, approved by staff"
+    if post.source == "bluesky":
+        return "Source: a Bluesky post by the credited artist"
     if post.source == "inbox":
         return "Source: added by the account owner"
     return f"Source: r/{post.subreddit} on Reddit"

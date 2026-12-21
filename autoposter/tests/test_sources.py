@@ -346,3 +346,113 @@ def test_dry_run_leaves_queue_untouched(tmp_path):
     eng = Engine(cfg, store, dry_run=True, publishers={"twitter": DryRunPublisher("twitter")})
     assert eng.post_to("twitter", post) == "ok"
     assert store.publications_for("i1") == [] and [p.id for p in store.next_candidates("twitter", 3, 48)] == ["i1"]
+
+
+# ---- Bluesky ----
+from autoposter import bluesky_source as bs  # noqa: E402
+
+
+def bsky_post(rkey, text="cute art", likes=200, handle="artist.bsky.social", labels=(), author_labels=(),
+              embed="images", hours_ago=2, did="did:plc:abcdefghijkl"):
+    emb = {"images": {"$type": "app.bsky.embed.images#view",
+                      "images": [{"fullsize": f"https://cdn.bsky.app/img/{rkey}a.jpg"},
+                                 {"fullsize": f"https://cdn.bsky.app/img/{rkey}b.jpg"}]},
+           "video": {"$type": "app.bsky.embed.video#view", "playlist": f"https://video.bsky.app/{rkey}.m3u8"},
+           "rwm": {"$type": "app.bsky.embed.recordWithMedia#view",
+                   "media": {"$type": "app.bsky.embed.images#view", "images": [{"fullsize": "https://cdn/x.jpg"}]}},
+           "link": {"$type": "app.bsky.embed.external#view", "external": {"uri": "https://x"}},
+           None: None}[embed]
+    created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours_ago * 3600))
+    return {"uri": f"at://{did}/app.bsky.feed.post/{rkey}", "cid": "c",
+            "author": {"did": did, "handle": handle, "displayName": "Pastel Paws",
+                       "labels": [{"val": v} for v in author_labels]},
+            "record": {"text": text, "createdAt": created, "langs": ["en"]},
+            "embed": emb, "likeCount": likes, "repostCount": 10, "labels": [{"val": v} for v in labels]}
+
+
+class FakeBsky:
+    def __init__(self, search=(), feeds=None, bios=None, can_search=True):
+        self.search_posts, self.feeds, self.bios, self.can_search = list(search), feeds or {}, bios or {}, can_search
+        self.searched = []
+
+    def search(self, q, sort, limit, since):
+        self.searched.append(q)
+        return self.search_posts
+
+    def author_posts(self, actor, limit):
+        return self.feeds.get(actor, [])
+
+    def profiles(self, dids):
+        return {d: {"did": d, "description": self.bios.get(d, "")} for d in dids}
+
+
+BCFG = DEFAULTS["bluesky"] | {"search": ["#furryart"], "min_likes": 50, "langs": ["en"],
+                              "blocked_keywords": ["nsfw", "irl", "18+"]}
+
+
+def test_bluesky_filters_and_credit():
+    posts = [
+        bsky_post("ok1", "my new piece! #furryart https://ko-fi.com/x"),
+        bsky_post("vid", embed="video"),
+        bsky_post("rwm", embed="rwm"),
+        bsky_post("few", likes=3),
+        bsky_post("lbl", labels=["sexual"]),
+        bsky_post("self", labels=["nudity"]),
+        bsky_post("adult", author_labels=["porn"], did="did:plc:zzzzzzzzzzzz"),
+        bsky_post("old", hours_ago=200),
+        bsky_post("nsfw", "nsfw version on my patreon"),
+        bsky_post("girl", "girl power art"),          # "irl" must not match inside "girl"
+        bsky_post("pls", "please don't repost my art"),
+        bsky_post("link", embed="link"),
+        bsky_post("dnr", did="did:plc:dnrdnrdnrdnr", handle="dnr.bsky.social"),
+    ]
+    api = FakeBsky(search=posts, bios={"did:plc:dnrdnrdnrdnr": "furry artist 🐾 | DNR / no reposts"})
+    out = bs.BlueskySource(BCFG, api=api).fetch()
+    ids = [p.id.split("-")[2] for p in out]
+    assert ids == ["ok1", "vid", "rwm", "girl"]
+    first = out[0]
+    assert first.credit == "🎨 Pastel Paws (@artist.bsky.social on bluesky)"
+    assert first.title == "my new piece!" and first.source == "bluesky" and first.media_type == "image"
+    assert first.source_url == "https://bsky.app/profile/artist.bsky.social/post/ok1"
+    assert first.full_permalink == first.source_url and first.url.endswith("ok1a.jpg")
+    assert out[1].media_type == "video" and out[1].url.endswith(".m3u8")
+
+
+def test_bluesky_only_artists_and_no_login():
+    feeds = {"mochi.bsky.social": [bsky_post("m1", likes=2, handle="mochi.bsky.social")]}
+    api = FakeBsky(search=[bsky_post("s1")], feeds=feeds, can_search=False)
+    out = bs.BlueskySource(BCFG | {"artists": ["@mochi.bsky.social"], "only_artists": True}, api=api).fetch()
+    assert [p.id.split("-")[2] for p in out] == ["m1"] and api.searched == []  # artists skip min_likes
+    with pytest.raises(RuntimeError, match="BLUESKY_HANDLE"):
+        bs.BlueskySource(BCFG, api=FakeBsky(can_search=False))
+
+
+def test_bluesky_posts_age_out_and_rank_by_likes():
+    s = Store(":memory:")
+    api = FakeBsky(search=[bsky_post("a", likes=100), bsky_post("b", likes=900)])
+    for p in bs.BlueskySource(BCFG, api=api).fetch():
+        s.add_post(p)
+    s.add_post(submission_post(id="inbox-1", source="inbox", title="", author="m", media_type="image",
+                               local_path="x", credit="c"))
+    ids = [p.id for p in s.next_candidates("youtube", 3, 72)]
+    assert ids[0] == "inbox-1" and ids[1].endswith("-b-0") and ids[2].endswith("-a-0")
+    assert [p.id for p in s.next_candidates("youtube", 3, 1)] == ["inbox-1"]  # older than 1h: gone
+
+
+def test_bluesky_captions(tmp_path):
+    cfg = load_config("config.example.yaml")
+    post = bs.BlueskySource(BCFG, api=FakeBsky(search=[bsky_post("ok1", "sleepy fox")])).fetch()[0]
+    ig = captions.for_platform("instagram", post, platform_caption_cfg(cfg, "instagram"))["caption"]
+    yt = captions.for_platform("youtube", post, platform_caption_cfg(cfg, "youtube"))
+    assert "@artist.bsky.social" in ig and "server link in bio" in ig
+    assert "Source: https://bsky.app/profile/artist.bsky.social/post/ok1" in yt["description"]
+    assert "discord.gg/femboii" in yt["description"]
+
+
+def test_bluesky_example_config_blocks():
+    cfg = load_config("config.example.yaml")["bluesky"]
+    src = bs.BlueskySource(cfg, api=FakeBsky())
+    now = time.time()
+    assert src.eligible(bsky_post("x", "sleepy girl fox"), now)
+    for text in ("fursuit friday!", "YCH open", "selfie time", "18+ link in bio"):
+        assert not src.eligible(bsky_post("x", text), now), text

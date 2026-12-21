@@ -9,7 +9,7 @@ from typing import Any
 import yaml
 
 DEFAULTS: dict[str, Any] = {
-    # Content sources, asked in this order every harvest: discord, inbox, reddit
+    # Content sources, asked in this order every harvest: bluesky, inbox, discord, reddit
     "sources": ["inbox"],
     # Your community: {server} in captions becomes `link` on most platforms and `in_bio_text` on the
     # platforms in `link_in_bio` (they don't make links in captions clickable and may limit reach).
@@ -33,6 +33,21 @@ DEFAULTS: dict[str, Any] = {
         "max_file_mb": 100,
         "credit_artist": "🎨 art by {artist}",
         "credit_submitter": "💌 sent in by {name}",
+    },
+    "bluesky": {
+        "search": [],
+        "artists": [],
+        "only_artists": False,
+        "sort": "top",
+        "limit": 50,
+        "min_likes": 50,
+        "max_age_hours": 72,
+        "langs": [],
+        "max_images_per_post": 1,
+        "skip_no_repost": True,
+        "blocked_authors": [],
+        "blocked_keywords": [],
+        "credit_template": "🎨 {name} (@{handle} on bluesky)",
     },
     "inbox": {
         "path": "data/inbox",
