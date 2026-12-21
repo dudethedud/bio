@@ -1,0 +1,56 @@
+# Copy to config.yaml and edit.
+
+reddit:
+  subreddits: [memes, dankmemes, wholesomememes, funny]
+  sort: hot              # hot | top | rising | new
+  time_filter: day       # only used when sort = top
+  limit: 50              # posts scanned per subreddit per harvest
+  min_score: 1000
+  min_upvote_ratio: 0.85
+  max_age_hours: 48
+  allow_nsfw: false
+  skip_spoilers: true
+  media_types: [image, gif, video]
+  max_video_seconds: 90
+  blocked_keywords: [nsfw, "r/", politics]
+  blocked_users: [AutoModerator]
+
+media:
+  workdir: data/media
+  width: 1080            # vertical canvas for Shorts / Reels / TikTok
+  height: 1920
+  background: blur       # blur | black  (fill around non-vertical media)
+  image_video_seconds: 7 # still images become videos this long on video-only platforms
+  keep_files_days: 3
+
+captions:
+  # Fields: {title} {author} {subreddit} {permalink} {score}
+  template: "{title}\n\n🎥 u/{author} on r/{subreddit}"
+  hashtags: ["#memes", "#funny"]
+  platforms:
+    twitter:
+      template: "{title}\n\n(via u/{author} · r/{subreddit})"
+      hashtags: []
+    youtube:
+      title_template: "{title} #shorts"
+      privacy: public        # public | unlisted | private
+      category_id: "23"      # 23 = Comedy
+      tags: [memes, funny, shorts]
+    instagram:
+      hashtags: ["#memes", "#funny", "#reels"]
+    tiktok:
+      privacy_level: PUBLIC_TO_EVERYONE   # falls back to what TikTok allows (unaudited apps: SELF_ONLY)
+      hashtags: ["#memes", "#fyp"]
+
+schedule:
+  interval_minutes: 30   # how often `run` wakes up
+  timezone: UTC
+  quiet_hours: [2, 7]    # [start, end) local hours with no posting; [] to disable
+  max_attempts: 3        # give up on a post/platform pair after this many failures
+  platforms:
+    twitter:   { enabled: true,  max_per_day: 8, min_gap_minutes: 90 }
+    youtube:   { enabled: true,  max_per_day: 4, min_gap_minutes: 180 }
+    instagram: { enabled: true,  max_per_day: 4, min_gap_minutes: 180 }
+    tiktok:    { enabled: false, max_per_day: 3, min_gap_minutes: 240 }
+
+database: data/autoposter.db
