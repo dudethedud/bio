@@ -1,0 +1,41 @@
+/* soft hearts · shared styles for the policy + callback pages (no external fonts or scripts) */
+:root {
+  --bg: #fff6fa; --card: #ffffff; --ink: #3a2833; --muted: #8a7181;
+  --accent: #d9468f; --soft: #fbe3ef; --line: #f3d3e3;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #17111a; --card: #211823; --ink: #f6e9f1; --muted: #b59bab;
+          --accent: #ff7ab8; --soft: #2e1f2b; --line: #3a2836; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.65 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.wrap { max-width: 720px; margin: 0 auto; padding: 48px 22px 64px; }
+.brand { color: var(--accent); text-decoration: none; font-weight: 700; letter-spacing: .02em; }
+.brand:hover { text-decoration: underline; }
+h1 { font-size: 34px; line-height: 1.15; margin: 18px 0 6px; letter-spacing: -.01em; }
+.updated { color: var(--muted); font-size: 14px; margin: 0 0 28px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 26px 26px 10px; }
+h2 { font-size: 19px; margin: 26px 0 6px; }
+.card > h2:first-child { margin-top: 0; }
+p, li { margin: 0 0 12px; }
+ul { padding-left: 22px; margin: 0 0 12px; }
+a { color: var(--accent); }
+.note { background: var(--soft); border-radius: 12px; padding: 12px 16px; margin: 0 0 16px; }
+footer { color: var(--muted); font-size: 14px; text-align: center; margin-top: 30px; }
+footer a { color: inherit; }
+code, .code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 15px;
+  background: var(--soft); border-radius: 8px; padding: 2px 6px; word-break: break-all;
+}
+.codebox { display: flex; gap: 10px; align-items: stretch; margin: 6px 0 16px; }
+.codebox .code { flex: 1; padding: 12px 14px; display: block; user-select: all; }
+button {
+  font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 0 18px; cursor: pointer;
+  background: var(--accent); color: #fff;
+}
+button:active { transform: translateY(1px); }
+.muted { color: var(--muted); }

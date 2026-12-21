@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The authorization code is in this page's URL: never send it anywhere, never load third-party resources. -->
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>connected · soft hearts</title>
+<link rel="stylesheet" href="/soft-pages.css">
+<script src="callback.js" defer></script>
+</head>
+<body>
+<main class="wrap">
+  <a class="brand" href="/">femboii.com ♡</a>
+  <h1 id="title">connecting tiktok…</h1>
+  <div class="card">
+    <div id="ok" hidden>
+      <p>TikTok sent back an authorization code. Copy it and paste it into the posting app on the server when it asks.</p>
+      <div class="codebox">
+        <span class="code" id="code"></span>
+        <button id="copy" type="button">copy</button>
+      </div>
+      <p class="muted">The code only works once and expires in a few minutes. Don't share it with anyone, or post it
+      anywhere. This page doesn't save or send it.</p>
+    </div>
+    <div id="err" hidden>
+      <p>TikTok didn't send a code:</p>
+      <p><code id="errtext"></code></p>
+      <p class="muted">Start the connection again from the posting app.</p>
+    </div>
+    <div id="none" hidden>
+      <p>This page is where TikTok sends you after you allow the soft hearts posting app to post to your account.
+      Start the connection from the posting app.</p>
+    </div>
+  </div>
+  <footer>femboii.com ♡ soft hearts · <a href="/privacy/">privacy</a> · <a href="/terms/">terms</a></footer>
+</main>
+</body>
+</html>

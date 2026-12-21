@@ -78,6 +78,10 @@ cp .env.example .env                     # fill in the credentials below
 
 ### Credentials (only the platforms you enable)
 
+Before registering apps, upload the privacy, terms and TikTok callback pages in `site/` to your website.
+Then use [`docs/app-forms.md`](docs/app-forms.md) for ready-to-paste answers to every registration form.
+
+
 | Platform | What you need |
 |---|---|
 | **Reddit** | https://www.reddit.com/prefs/apps → create a **script** app → `REDDIT_CLIENT_ID` and `REDDIT_CLIENT_SECRET`. Set a descriptive `REDDIT_USER_AGENT`. |
