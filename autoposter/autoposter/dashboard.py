@@ -79,6 +79,7 @@ def build_state(cfg: dict, store: Store, jobs: Jobs) -> dict:
         queue.append({
             "id": row["id"], "title": row["title"], "subreddit": row["subreddit"], "author": row["author"],
             "score": row["score"], "media_type": row["media_type"], "skipped": bool(row["skipped"]),
+            "approved": bool(row["approved"]),
             "source": post.source if post else "reddit", "credit": post.credit_line if post else "",
             "permalink": post.full_permalink if post else "", "tiktok_caption": tiktok_caption,
             "thumb": f"/media/{row['id']}" if row["local_path"] else (
@@ -94,7 +95,8 @@ def build_state(cfg: dict, store: Store, jobs: Jobs) -> dict:
         "url": r["remote_url"], "error": r["error"], "at": r["updated_at"],
     } for r in store.recent_publications(30)]
     return {"platforms": platforms, "paused_all": store.get_setting("paused:all") == "1",
-            "queue": queue, "recent": recent, "jobs": jobs.items, "ai_enabled": bool(cfg["ai"].get("enabled"))}
+            "queue": queue, "recent": recent, "jobs": jobs.items, "ai_enabled": bool(cfg["ai"].get("enabled")),
+            "review": bool((cfg.get("review") or {}).get("required"))}
 
 
 def make_handler(cfg: dict, jobs: Jobs, password: str | None):
@@ -196,6 +198,11 @@ def make_handler(cfg: dict, jobs: Jobs, password: str | None):
 
             if path == "/api/pause":
                 store.set_setting(f"paused:{platform}", "1" if data.get("paused") else "0")
+                return self._json(200, {"ok": True})
+            if path == "/api/approve":
+                if not store.get_post(str(data.get("post_id"))):
+                    return self._json(404, {"error": "unknown post"})
+                store.set_approved(data["post_id"], bool(data.get("approved", True)))
                 return self._json(200, {"ok": True})
             if path == "/api/skip":
                 if not store.get_post(str(data.get("post_id"))):

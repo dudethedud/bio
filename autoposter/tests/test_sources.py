@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 import json
 import time
 from types import SimpleNamespace
@@ -465,3 +467,120 @@ def test_bluesky_credits_named_artist_not_reposter():
     assert out[0].credit == "🎨 @ankor.bsky.social (via @psi.bsky.social on bluesky)"
     assert out[0].title == "I should have never installed Windows 11."
     assert out[1].credit == "🎨 @psi.bsky.social on bluesky"
+
+
+# ---- free local screening + review ----
+from autoposter.local_screen import LABELS, LocalScreener  # noqa: E402
+
+
+def fake_models(nsfw=0.01, people=0.05, sexual=0.02):
+    def nsfw_model(im):
+        return [{"label": "nsfw", "score": nsfw}, {"label": "normal", "score": 1 - nsfw}]
+
+    def clip_model(im, candidate_labels):
+        assert set(candidate_labels) == set(LABELS)
+        groups = {"real person": people, "sexual": sexual}
+        out = []
+        for lab in candidate_labels:
+            g = LABELS[lab]
+            n = sum(1 for v in LABELS.values() if v == g)
+            share = groups.get(g, max(0.0, 1 - people - sexual) * n / sum(1 for v in LABELS.values() if v == "safe"))
+            out.append({"label": lab, "score": share / n})
+        return out
+    return nsfw_model, clip_model
+
+
+@pytest.fixture
+def pic(tmp_path):
+    from PIL import Image
+    path = tmp_path / "p.png"
+    Image.new("RGB", (64, 64), "pink").save(path)
+    return str(path)
+
+
+def lpost(media_type="image"):
+    return submission_post(id="i1", source="inbox", title="", author="m", media_type=media_type,
+                           local_path="x", credit="c")
+
+
+@pytest.mark.parametrize("kw,skip,reason", [
+    ({}, False, ""),
+    ({"nsfw": 0.6}, True, "NSFW detector"),
+    ({"people": 0.6}, True, "real person"),
+    ({"sexual": 0.4}, True, "sexual"),
+])
+def test_local_screener_rules(pic, kw, skip, reason):
+    nsfw, clip = fake_models(**kw)
+    out = LocalScreener({}, nsfw=nsfw, clip=clip).generate(lpost(), pic)
+    assert out["skip"] is skip and reason in out["skip_reason"]
+
+
+def test_local_screener_people_rule_can_be_off(pic):
+    nsfw, clip = fake_models(people=0.6)
+    assert LocalScreener({"block_real_people": False}, nsfw=nsfw, clip=clip).generate(lpost(), pic)["skip"] is False
+
+
+def test_local_screener_checks_video_frames(tmp_path):
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not installed")
+    vid = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "2",
+                    "-pix_fmt", "yuv420p", str(vid)], check=True, capture_output=True)
+    seen = []
+    nsfw, clip = fake_models()
+
+    def counting_nsfw(im):
+        seen.append(im.size)
+        return nsfw(im)
+    out = LocalScreener({"video_frames": 4}, nsfw=counting_nsfw, clip=clip).generate(lpost("video"), str(vid))
+    assert out == {"skip": False, "skip_reason": ""} and len(seen) == 4
+    bad = LocalScreener({}, nsfw=fake_models(nsfw=0.9)[0], clip=clip).generate(lpost("video"), str(vid))
+    assert bad["skip"]
+
+
+def test_unreadable_file_is_skipped_not_posted(tmp_path):
+    junk = tmp_path / "junk.png"
+    junk.write_bytes(b"not a picture")
+    nsfw, clip = fake_models()
+    assert LocalScreener({}, nsfw=nsfw, clip=clip).generate(lpost(), str(junk))["skip"] is True
+
+
+def test_review_gate_and_prescreen(tmp_path, pic):
+    cfg = _merge(DEFAULTS, {"review": {"required": True}, "ai": {"enabled": True, "provider": "local"},
+                            "media": {"workdir": str(tmp_path)}})
+    store = Store(":memory:")
+    found = [Post(f"bsky-x-{n}-0", "bluesky", "art", "a.bsky.social", "u", "u", "image", 100 + i, time.time(),
+                  source="bluesky", credit="🎨 @a", source_url="https://bsky.app/x")
+             for i, n in enumerate(["ok", "bad"])]
+    nsfw_ok, clip = fake_models()
+    nsfw_bad = fake_models(nsfw=0.9)[0]
+    screener = LocalScreener({}, nsfw=lambda im: (nsfw_bad if state["bad"] else nsfw_ok)(im), clip=clip)
+    state = {"bad": False}
+
+    class Screen:
+        def generate(self, post, path):
+            state["bad"] = "bad" in post.id
+            return screener.generate(post, path)
+    eng = Engine(cfg, store, source=SimpleNamespace(fetch=lambda: found), captioner=Screen(),
+                 downloader=lambda post, workdir: pic)
+    eng.harvest()
+    assert store.get_post("bsky-x-bad-0") and [p.id for p in store.awaiting_review()] == ["bsky-x-ok-0"]
+    assert store.next_candidates("youtube", 3, 72, require_approval=True) == []      # waits for your OK
+    store.set_approved("bsky-x-ok-0")
+    assert [p.id for p in store.next_candidates("youtube", 3, 72, require_approval=True)] == ["bsky-x-ok-0"]
+    store.add_post(lpost())   # inbox files count as approved
+    assert "i1" in [p.id for p in store.next_candidates("youtube", 3, 72, require_approval=True)]
+
+
+def test_local_provider_post_uses_templates_and_fallback_lines(tmp_path, pic):
+    cfg = _merge(DEFAULTS, {"ai": {"enabled": True, "provider": "local"}, "media": {"workdir": str(tmp_path)},
+                            "captions": {"fallback_lines": ["art of the day 💗"]}})
+    store = Store(":memory:")
+    post = submission_post(id="i1", source="inbox", title="", author="m", media_type="image",
+                           local_path=pic, credit="🎨 @mochi")
+    store.add_post(post)
+    nsfw, clip = fake_models()
+    pub = Recorder()
+    eng = Engine(cfg, store, publishers={"twitter": pub}, captioner=LocalScreener({}, nsfw=nsfw, clip=clip))
+    assert eng.post_to("twitter", post) == "ok"
+    assert pub.calls[0]["caption"].startswith("art of the day 💗\n\n🎨 @mochi")

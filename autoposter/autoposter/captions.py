@@ -80,7 +80,8 @@ def for_platform(platform: str, post: Post, ccfg: dict, ai: dict | None = None) 
         title_post = replace(post, title=ai["youtube_title"]) if ai and ai.get("youtube_title") else post
         desc_post = replace(post, title=ai["youtube_description"]) if ai and ai.get("youtube_description") else post
         if not title_post.title.strip():  # a submission without a caption and no AI title
-            title_post = replace(post, title=ccfg.get("fallback_title") or post.credit_line)
+            title_post = replace(post, title=fallback_line(post, ccfg.get("fallback_lines") or [])
+                                 or ccfg.get("fallback_title") or post.credit_line)
         title = render(ccfg.get("title_template", "{title} #shorts"), title_post, None, LIMITS["youtube_title"], extra)
         desc_template = ccfg.get("description_template", template)
         if post.full_permalink and "{permalink}" not in desc_template and "{source}" not in desc_template:
@@ -92,4 +93,12 @@ def for_platform(platform: str, post: Post, ccfg: dict, ai: dict | None = None) 
         }
     body = ai.get(platform) if ai else None
     text_post = replace(post, title=body) if body else post
+    if not text_post.title.strip() and ccfg.get("fallback_lines"):
+        text_post = replace(post, title=fallback_line(post, ccfg["fallback_lines"]))
     return {"caption": render(template, text_post, hashtags, LIMITS.get(platform, 2200), extra)}
+
+
+def fallback_line(post: Post, lines: list[str]) -> str:
+    """A line of your own for posts without text; the same post always gets the same line."""
+    import zlib
+    return str(lines[zlib.crc32(post.id.encode()) % len(lines)]) if lines else ""

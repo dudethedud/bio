@@ -188,15 +188,20 @@ function renderQueue() {
           await api("/api/post", { post_id: q.id, platform: select.value }).catch(() => {});
           toast("Posting to " + label(select.value) + "…"); refresh();
         } })) : null,
+      state.review && !q.skipped ? el("button", { class: q.approved ? "" : "primary", text: q.approved ? "Unapprove" : "✅ Approve",
+        onclick: async () => { await api("/api/approve", { post_id: q.id, approved: !q.approved });
+          toast(q.approved ? "Back to waiting" : "Approved: it'll be posted in its turn"); refresh(); } }) : null,
       el("button", { class: q.skipped ? "" : "danger", text: q.skipped ? "Unskip" : "Skip",
         onclick: async () => { await api("/api/skip", { post_id: q.id, skipped: !q.skipped }); refresh(); } }),
       ...failed.map(([plat]) => el("button", { text: "Retry " + label(plat),
         onclick: async () => { await api("/api/retry", { post_id: q.id, platform: plat }); toast("Will retry on next run"); refresh(); } })),
     );
 
+    const waiting = state.review && !q.approved && !q.skipped
+      ? el("div", { class: "ai" }, el("span", { class: "chip", text: "⏳ waiting for your OK" })) : null;
     const ai = q.ai ? el("div", { class: "ai" },
       q.ai.skip ? el("span", { class: "err", text: "AI skipped: " + (q.ai.skip_reason || "") })
-                : el("span", {}, el("span", { class: "muted", text: "AI: " }), q.ai.twitter || "")) : null;
+                : el("span", {}, el("span", { class: "muted", text: "AI: " }), q.ai.twitter || "passed the picture check ✓")) : null;
 
     const permalink = q.permalink && safeUrl(q.permalink);
     const tiktokCaption = q.tiktok_caption ? el("div", { class: "ai" },
@@ -216,7 +221,7 @@ function renderQueue() {
               + (q.source === "bluesky" ? " · ♥ " + q.score.toLocaleString() : ""))
             + " · " + q.media_type + " · " + ago(q.created_utc) + " · ",
           permalink ? el("a", { href: permalink, target: "_blank", rel: "noopener", text: q.source === "reddit" ? "reddit" : "source" }) : null),
-        ai, tiktokCaption, chips),
+        waiting, ai, tiktokCaption, chips),
       actions));
   }
 }

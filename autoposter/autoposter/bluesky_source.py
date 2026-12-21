@@ -244,7 +244,7 @@ class BlueskySource:
         else:
             credit = self.cfg.get("credit_template", "🎨 @{handle} on bluesky").format(
                 name=name, handle=author["handle"])
-        text = HASHTAG_OR_LINK.sub("", caption)
+        text = HASHTAG_OR_LINK.sub("", caption) if self.cfg.get("use_post_text", True) else ""
         text = re.sub(r"[ \t]+", " ", text).strip()[:300]
         url = post_url(p)
         rkey = p["uri"].rsplit("/", 1)[-1]

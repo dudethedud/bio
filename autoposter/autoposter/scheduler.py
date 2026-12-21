@@ -73,8 +73,13 @@ class Engine:
             return None
         if self._captioner is None:
             try:
-                from .ai import Captioner
-                self._captioner = Captioner(acfg)
+                if acfg.get("provider", "claude") == "local":
+                    from .local_screen import LocalScreener
+                    self._captioner = LocalScreener({**(acfg.get("local") or {}),
+                                                     "block_real_people": acfg.get("block_real_people", True)})
+                else:
+                    from .ai import Captioner
+                    self._captioner = Captioner(acfg)
             except Exception as exc:
                 log.error("AI captions disabled: %s", exc)
                 self._captioner_failed = True
@@ -116,7 +121,34 @@ class Engine:
                 continue
             new += self.store.add_post(post)
         log.info("%d new posts queued (queue size %d)", new, self.store.queue_size())
+        if self.review_required:
+            self.prescreen()
         return new
+
+    @property
+    def review_required(self) -> bool:
+        return bool((self.cfg.get("review") or {}).get("required"))
+
+    def prescreen(self) -> int:
+        """Download + screen posts waiting for review, so the dashboard only shows ones that passed."""
+        if self.captioner() is None:
+            return 0
+        done = 0
+        for post in self.store.awaiting_review(int((self.cfg.get("review") or {}).get("prescreen", 40))):
+            if self.store.get_ai(post.id) is not None:
+                continue
+            try:
+                src = self.ensure_local(post)
+            except Exception as exc:
+                log.warning("Download failed for %s (%s); skipping post", post.id, exc)
+                self.store.mark_skipped(post.id)
+                continue
+            ai = self.ai_for(post, src)
+            if ai and ai.get("skip"):
+                log.info("Screening skipped %s: %s", post.id, ai.get("skip_reason"))
+                self.store.mark_skipped(post.id)
+            done += 1
+        return done
 
     def ensure_local(self, post: Post) -> str:
         if post.local_path and os.path.exists(post.local_path):
@@ -176,7 +208,8 @@ class Engine:
     def post_next(self, platform: str) -> bool:
         scfg = self.cfg["schedule"]
         max_age = max(self.cfg["reddit"]["max_age_hours"], (self.cfg.get("bluesky") or {}).get("max_age_hours", 0))
-        for post in self.store.next_candidates(platform, scfg["max_attempts"], max_age):
+        for post in self.store.next_candidates(platform, scfg["max_attempts"], max_age,
+                                               require_approval=self.review_required):
             outcome = self.post_to(platform, post)
             if outcome == "ok":
                 return True

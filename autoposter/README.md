@@ -80,9 +80,20 @@ How it works:
 
 ![Dashboard](dashboard-preview.png)
 
-## AI captions and screening (optional)
+## Free screening on your computer (no key)
 
-Set `ai.enabled: true` in `config.yaml` and `ANTHROPIC_API_KEY` in `.env` (or sign in with
+Set `ai.provider: local` and run `pip install -r requirements-local-ai.txt` once. Every picture (and 5
+frames of every video or gif) goes through two free open models on your own computer, downloaded once
+from Hugging Face (~1 GB): an NSFW detector and CLIP, which tells drawings, memes and game screenshots apart
+from photos of real people, fursuiters or cosplayers and from revealing pictures. It's strict: unsure
+means skip. It writes no captions; posts use the templates, the artist's text or `captions.fallback_lines`.
+
+With `review.required: true`, found posts are screened right after each check and then wait on the
+dashboard for you to press **✅ Approve**. Inbox files count as approved.
+
+## AI captions and screening with Claude (optional, paid)
+
+Set `ai.enabled: true`, `ai.provider: claude` in `config.yaml` and `ANTHROPIC_API_KEY` in `.env` (or sign in with
 `ant auth login`). For each post, Claude looks at the image (or a frame from the video) and the
 Reddit title. It then:
 

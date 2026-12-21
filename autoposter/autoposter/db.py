@@ -46,7 +46,8 @@ class Store:
         if "ai_json" not in cols:  # added in 0.2
             self.conn.execute("ALTER TABLE posts ADD COLUMN ai_json TEXT")
         for col, decl in (("source", "TEXT DEFAULT 'reddit'"), ("credit", "TEXT DEFAULT ''"),
-                          ("source_url", "TEXT DEFAULT ''")):  # added in 0.3 (Discord + inbox sources)
+                          ("source_url", "TEXT DEFAULT ''"),  # added in 0.3 (Discord + inbox sources)
+                          ("approved", "INTEGER DEFAULT 0")):  # added in 0.4 (review on the dashboard)
             if col not in cols:
                 self.conn.execute(f"ALTER TABLE posts ADD COLUMN {col} {decl}")
         self.conn.commit()
@@ -56,11 +57,12 @@ class Store:
         """Insert a harvested post; returns False if it was already known. Updates score if known."""
         cur = self.conn.execute(
             "INSERT OR IGNORE INTO posts (id, subreddit, title, author, permalink, url, media_type,"
-            " score, created_utc, nsfw, duration, fetched_at, local_path, source, credit, source_url)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " score, created_utc, nsfw, duration, fetched_at, local_path, source, credit, source_url, approved)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (post.id, post.subreddit, post.title, post.author, post.permalink, post.url,
              post.media_type, post.score, post.created_utc, int(post.nsfw), post.duration, time.time(),
-             post.local_path, post.source, post.credit, post.source_url),
+             post.local_path, post.source, post.credit, post.source_url,
+             int(post.source in ("inbox", "discord"))),  # you or your staff picked these already
         )
         if cur.rowcount == 0:
             self.conn.execute("UPDATE posts SET score=? WHERE id=?", (post.score, post.id))
@@ -114,7 +116,18 @@ class Store:
     def is_paused(self, platform: str) -> bool:
         return self.get_setting(f"paused:{platform}") == "1" or self.get_setting("paused:all") == "1"
 
-    def next_candidates(self, platform: str, max_attempts: int, max_age_hours: float, limit: int = 10) -> list[Post]:
+    def set_approved(self, post_id: str, approved: bool = True) -> None:
+        self.conn.execute("UPDATE posts SET approved=? WHERE id=?", (int(approved), post_id))
+        self.conn.commit()
+
+    def awaiting_review(self, limit: int = 40) -> list[Post]:
+        rows = self.conn.execute(
+            "SELECT * FROM posts WHERE skipped = 0 AND COALESCE(approved, 0) = 0 ORDER BY score DESC LIMIT ?",
+            (limit,)).fetchall()
+        return [_row_to_post(r) for r in rows]
+
+    def next_candidates(self, platform: str, max_attempts: int, max_age_hours: float, limit: int = 10,
+                        require_approval: bool = False) -> list[Post]:
         """Best (highest-score) posts not yet published to `platform`.
 
         The age limit applies to found posts (Reddit, Bluesky): submissions wait in the queue until posted.
@@ -125,11 +138,12 @@ class Store:
             SELECT p.* FROM posts p
             LEFT JOIN publications pub ON pub.post_id = p.id AND pub.platform = ?
             WHERE p.skipped = 0 AND (COALESCE(p.source, 'reddit') IN ('discord', 'inbox') OR p.created_utc >= ?)
+              AND (? = 0 OR COALESCE(p.approved, 0) = 1)
               AND (pub.id IS NULL OR (pub.status = 'failed' AND pub.attempts < ?))
             ORDER BY p.score DESC
             LIMIT ?
             """,
-            (platform, cutoff, max_attempts, limit),
+            (platform, cutoff, int(require_approval), max_attempts, limit),
         ).fetchall()
         return [_row_to_post(r) for r in rows]
 

@@ -44,6 +44,7 @@ DEFAULTS: dict[str, Any] = {
         "max_age_hours": 72,
         "langs": [],
         "max_images_per_post": 1,
+        "use_post_text": True,
         "skip_no_repost": True,
         "blocked_authors": [],
         "blocked_keywords": [],
@@ -91,8 +92,22 @@ DEFAULTS: dict[str, Any] = {
         "max_attempts": 3,
         "platforms": {},
     },
+    # Hold found posts (Bluesky, Reddit) until you approve them on the dashboard.
+    # Inbox files and staff-approved Discord posts count as approved already.
+    "review": {"required": False, "prescreen": 40},
     "ai": {
         "enabled": False,
+        # claude = Claude API (captions + screening, needs ANTHROPIC_API_KEY)
+        # local  = free screening on this computer, no captions (pip install -r requirements-local-ai.txt)
+        "provider": "claude",
+        "local": {
+            "nsfw_model": "Falconsai/nsfw_image_detection",
+            "clip_model": "openai/clip-vit-base-patch32",
+            "nsfw_threshold": 0.3,
+            "sexual_threshold": 0.25,
+            "people_threshold": 0.35,
+            "video_frames": 5,
+        },
         "model": "claude-opus-5-5",
         "effort": "low",
         "vision": True,
