@@ -28,6 +28,8 @@ How it works:
 - **Failures:** if a platform fails (expired token, rate limit), the error is recorded and retried on the
   next tick, up to `max_attempts`. One broken platform never blocks the others.
 
+![Dashboard](dashboard-preview.png)
+
 ## AI captions and screening (optional)
 
 Set `ai.enabled: true` in `config.yaml` and `ANTHROPIC_API_KEY` in `.env` (or sign in with
